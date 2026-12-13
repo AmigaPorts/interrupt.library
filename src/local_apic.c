@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <libraries/gic400.h>
 
+#define LAPIC_ID      0x020
 #define LAPIC_VERSION 0x030
 #define LAPIC_EOI     0x0b0
 #define LAPIC_ISR     0x100
@@ -32,7 +33,7 @@ int32_t openLocalApic(volatile void* address, uint32_t size, struct LocalApic* a
 {
     uintptr_t base = (uintptr_t)address;
 
-    if (!apic || !base || (base & 4095) || size < 0x400 || size - 1 > UINTPTR_MAX - base) {
+    if (!apic || !base || (base & 4095) || size < 0x400 || size - 1 > (uintptr_t)-1 - base) {
         return GIC400_ERR_INVALID_ARGUMENT;
     }
 
@@ -45,6 +46,21 @@ int32_t openLocalApic(volatile void* address, uint32_t size, struct LocalApic* a
 
     *apic = result;
     return 0;
+}
+
+int32_t localApicId(const struct LocalApic* apic)
+{
+    if (!apic || !apic->registers) {
+        return GIC400_ERR_INVALID_ARGUMENT;
+    }
+
+    // The physical broadcast address cannot identify an interrupt owner.
+    unsigned id = readRegister(apic, LAPIC_ID) >> 24;
+    if (id == 255) {
+        return GIC400_ERR_NOT_ROUTABLE;
+    }
+
+    return id;
 }
 
 int32_t highestLocalApic(const struct LocalApic* apic, enum LocalApicBitmap bitmap)

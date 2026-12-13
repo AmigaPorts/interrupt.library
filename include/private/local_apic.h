@@ -14,6 +14,7 @@ enum LocalApicBitmap { LOCAL_APIC_PENDING, LOCAL_APIC_IN_SERVICE };
 // This does not enable, reset or reconfigure the controller. Failure leaves
 // output unchanged. x2APIC has no MMIO interface and cannot use this backend.
 int32_t openLocalApic(volatile void* address, uint32_t size, struct LocalApic* apic);
+int32_t localApicId(const struct LocalApic* apic);
 
 // These operate on the calling CPU's local controller. The library must keep
 // native IRQs masked across identification, dispatch bookkeeping and EOI, and

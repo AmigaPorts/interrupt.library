@@ -856,22 +856,22 @@ static BOOL initController(struct PcInterruptState* state)
         goto done;
     }
 
-    struct InterruptCpus cpus;
-    uint32_t vectors[8];
-
-    if (readInterruptCpus(DeviceTreeBase, platform, &cpus) || cpus.apic_ids[0] >= 255 ||
-        readInterruptVectors(DeviceTreeBase, platform, 0, vectors)) {
-        goto done;
-    }
-
-    state->cpu_count = cpus.count;
-    state->destination = cpus.apic_ids[0];
     struct ApicWindow window;
 
     if (findApicWindow(DeviceTreeBase, root, APIC_LOCAL, NULL, &window) ||
         openLocalApic((APTR)window.address, window.size, &state->local_apic)) {
         goto done;
     }
+
+    struct InterruptTarget target;
+    LONG id = localApicId(&state->local_apic);
+    if (id < 0 || readInterruptTarget(DeviceTreeBase, platform, id, &target) || target.cpu != 0) {
+        goto done;
+    }
+
+    state->cpu_count = target.cpu_count;
+    state->destination = id;
+    uint32_t* vectors = target.available;
 
     for (unsigned vector = 32; vector < 255; ++vector) {
 

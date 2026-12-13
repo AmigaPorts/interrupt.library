@@ -2,8 +2,7 @@
 #include "controller.h"
 
 #include <libraries/gic400.h>
-#define __NOLIBBASE__
-#include <proto/devicetree.h>
+#include "tree_client.h"
 
 static BOOL propertyWord(APTR DeviceTreeBase, APTR key, const char* name, ULONG fallback, ULONG* result)
 {
@@ -133,20 +132,9 @@ LONG readInterruptCpus(APTR DeviceTreeBase, APTR platform, struct InterruptCpus*
     return 0;
 }
 
-LONG readInterruptVectors(APTR DeviceTreeBase, APTR platform, ULONG cpu, uint32_t available[8])
+static LONG readVectorRow(APTR DeviceTreeBase, APTR platform, ULONG count, ULONG cpu, uint32_t available[8])
 {
-    if (!available) {
-        return GIC400_ERR_INVALID_ARGUMENT;
-    }
-
-    struct InterruptCpus cpus;
-    LONG status = readInterruptCpus(DeviceTreeBase, platform, &cpus);
-
-    if (status) {
-        return status;
-    }
-
-    if (cpu >= cpus.count) {
+    if (cpu >= count) {
         return GIC400_ERR_INVALID_ARGUMENT;
     }
 
@@ -159,13 +147,13 @@ LONG readInterruptVectors(APTR DeviceTreeBase, APTR platform, ULONG cpu, uint32_
     ULONG length = DT_GetPropLen(property);
     const UBYTE* data = DT_GetPropValue(property);
 
-    if (!data || length != cpus.count * 32) {
+    if (!data || length != count * 32) {
         return GIC400_ERR_DEVTREE;
     }
 
     uint32_t result[8];
 
-    for (ULONG role = 0; role < cpus.count; ++role) {
+    for (ULONG role = 0; role < count; ++role) {
 
         for (unsigned bank = 0; bank < 8; ++bank) {
             const UBYTE* entry = data + role * 32 + bank * 4;
@@ -187,4 +175,63 @@ LONG readInterruptVectors(APTR DeviceTreeBase, APTR platform, ULONG cpu, uint32_
     }
 
     return 0;
+}
+
+LONG readInterruptVectors(APTR DeviceTreeBase, APTR platform, ULONG cpu, uint32_t available[8])
+{
+    if (!available) {
+        return GIC400_ERR_INVALID_ARGUMENT;
+    }
+
+    struct InterruptCpus cpus;
+    LONG status = readInterruptCpus(DeviceTreeBase, platform, &cpus);
+
+    if (status) {
+        return status;
+    }
+
+    return readVectorRow(DeviceTreeBase, platform, cpus.count, cpu, available);
+}
+
+LONG readInterruptTarget(APTR DeviceTreeBase, APTR platform, ULONG apic_id, struct InterruptTarget* target)
+{
+    if (!target) {
+        return GIC400_ERR_INVALID_ARGUMENT;
+    }
+
+    if (apic_id >= 255) {
+        return GIC400_ERR_NOT_ROUTABLE;
+    }
+
+    struct InterruptCpus cpus;
+    LONG status = readInterruptCpus(DeviceTreeBase, platform, &cpus);
+    if (status) {
+        return status;
+    }
+
+    ULONG cpu = 0;
+    while (cpu < cpus.count && cpus.apic_ids[cpu] != apic_id) {
+        ++cpu;
+    }
+
+    if (cpu == cpus.count) {
+        return GIC400_ERR_NOT_FOUND;
+    }
+
+    struct InterruptTarget result;
+    status = readVectorRow(DeviceTreeBase, platform, cpus.count, cpu, result.available);
+    if (status) {
+        return status;
+    }
+
+    for (unsigned bank = 0; bank < 8; ++bank) {
+        if (result.available[bank]) {
+            result.cpu = cpu;
+            result.cpu_count = cpus.count;
+            *target = result;
+            return 0;
+        }
+    }
+
+    return GIC400_ERR_NOT_ROUTABLE;
 }

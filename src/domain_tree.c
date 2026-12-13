@@ -2,8 +2,7 @@
 #include "domain.h"
 
 #include <libraries/gic400.h>
-#define __NOLIBBASE__
-#include <proto/devicetree.h>
+#include "tree_client.h"
 
 #include "controller.h"
 

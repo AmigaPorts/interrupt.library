@@ -56,3 +56,12 @@ LONG readInterruptCpus(APTR tree_base, APTR platform, struct InterruptCpus* cpus
 // NOT_FOUND; do not infer a usable range. Failure preserves all output words.
 // No MMIO, vector allocation, routing or controller ownership is performed.
 LONG readInterruptVectors(APTR tree_base, APTR platform, ULONG cpu, uint32_t available[8]);
+
+struct InterruptTarget {
+    ULONG cpu, cpu_count;
+    uint32_t available[8];
+};
+
+// Match the calling xAPIC's physical ID to its own installed vector row.
+// Never borrow another CPU's entries when this one has no device dispatcher.
+LONG readInterruptTarget(APTR tree_base, APTR platform, ULONG apic_id, struct InterruptTarget* target);

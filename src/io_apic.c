@@ -35,7 +35,7 @@ int32_t openIoApic(volatile void* address, uint32_t size, struct IoApic* apic)
 {
     uintptr_t base = (uintptr_t)address;
 
-    if (!apic || !base || (base & 3) || size < 0x14 || size - 1 > UINTPTR_MAX - base) {
+    if (!apic || !base || (base & 3) || size < 0x14 || size - 1 > (uintptr_t)-1 - base) {
         return GIC400_ERR_INVALID_ARGUMENT;
     }
 
