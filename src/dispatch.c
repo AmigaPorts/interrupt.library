@@ -23,7 +23,11 @@ int32_t initInterruptDispatch(const struct InterruptVectors* vectors, const stru
     return 0;
 }
 
+#ifdef __amigaos4__
+int32_t dispatchInterrupt(struct InterruptDispatch* dispatch, struct ExceptionContext* context)
+#else
 int32_t dispatchInterrupt(struct InterruptDispatch* dispatch asm("a1"))
+#endif
 {
     if (!dispatch) {
         return GIC400_ERR_INVALID_ARGUMENT;
@@ -59,7 +63,11 @@ int32_t dispatchInterrupt(struct InterruptDispatch* dispatch asm("a1"))
         struct Interrupt* interrupt = dispatch->handlers[irq];
 
         if (interrupt && interrupt->is_Code) {
+#ifdef __amigaos4__
+            callInterruptServer(interrupt, context, dispatch->exec_base);
+#else
             callInterruptServer(interrupt, irq, dispatch->exec_base);
+#endif
         }
 
         dispatch->calling[bank] &= ~bit;
@@ -76,7 +84,11 @@ int32_t dispatchInterrupt(struct InterruptDispatch* dispatch asm("a1"))
     return 1;
 }
 
+#ifdef __amigaos4__
+int32_t dispatchPendingInterrupt(struct PendingInterruptDispatch* dispatch, struct ExceptionContext* context)
+#else
 int32_t dispatchPendingInterrupt(struct PendingInterruptDispatch* dispatch asm("a1"))
+#endif
 {
     if (!dispatch || !dispatch->interrupts || !dispatch->exec_base || !dispatch->handlers) {
         return GIC400_ERR_INVALID_ARGUMENT;
@@ -104,7 +116,11 @@ int32_t dispatchPendingInterrupt(struct PendingInterruptDispatch* dispatch asm("
         struct Interrupt* interrupt = dispatch->handlers[irq];
 
         if (interrupt && interrupt->is_Code) {
+#ifdef __amigaos4__
+            callInterruptServer(interrupt, context, dispatch->exec_base);
+#else
             callInterruptServer(interrupt, irq, dispatch->exec_base);
+#endif
         }
 
         dispatch->returned[irq / 32] |= UINT32_C(1) << (irq & 31);

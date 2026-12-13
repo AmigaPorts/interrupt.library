@@ -3,6 +3,7 @@
 #include "vector.h"
 
 struct ExecBase;
+struct ExceptionContext;
 struct Interrupt;
 
 struct InterruptDispatch {
@@ -24,14 +25,19 @@ struct InterruptDispatch {
 int32_t initInterruptDispatch(const struct InterruptVectors* vectors, const struct LocalApic* apic,
     struct ExecBase* exec_base, struct Interrupt** handlers, uint32_t max_irqs, struct InterruptDispatch* dispatch);
 
-// Receives its context in A1, following the Exec server convention.
+// OS4 passes the current exception frame per entry, including nested IRQs.
+// Classic dispatch receives the dispatch table in A1.
 // Run on the owning CPU with native IRQs excluded. Returns 1 after completing an
 // owned vector, 0 for empty/foreign ISR, or a negative error. A callback can remove
 // itself; its vector must remain bound until EOI and no server is read after the
 // call. Re-entry cannot call or complete a server still running. Failed completion
 // retains active_count and delivery state: retry EOI without invoking the server
 // again. No-handler delivery still completes. Device acknowledgement precedes EOI.
+#ifdef __amigaos4__
+int32_t dispatchInterrupt(struct InterruptDispatch* dispatch, struct ExceptionContext* context);
+#else
 int32_t dispatchInterrupt(struct InterruptDispatch* dispatch asm("a1"));
+#endif
 
 
 struct PendingInterrupts;
@@ -55,4 +61,8 @@ struct PendingInterruptDispatch {
 // and native IRQs must be excluded, including across callback completion.
 // Returns 1 after a completed callback (also for a removed server), 0 if nothing
 // is eligible, or a negative error. No handler is accessed after its callback.
+#ifdef __amigaos4__
+int32_t dispatchPendingInterrupt(struct PendingInterruptDispatch* dispatch, struct ExceptionContext* context);
+#else
 int32_t dispatchPendingInterrupt(struct PendingInterruptDispatch* dispatch asm("a1"));
+#endif

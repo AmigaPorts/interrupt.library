@@ -5,6 +5,16 @@
 #include <exec/execbase.h>
 #include <exec/interrupts.h>
 
+#ifdef __amigaos4__
+static inline void callInterruptServer(struct Interrupt* interrupt, struct ExceptionContext* context,
+    struct ExecBase* exec_base)
+{
+    typedef ULONG (*Server)(struct ExceptionContext*, struct ExecBase*, APTR);
+    Server server = (APTR)interrupt->is_Code;
+
+    server(context, exec_base, interrupt->is_Data);
+}
+#else
 // The caller validates is_Code and keeps the server alive through entry. The
 // callback receives IRQ in D0, is_Data in A1 and ExecBase in A6; return ignored.
 static inline void callInterruptServer(struct Interrupt* interrupt, ULONG irq, struct ExecBase* exec_base)
@@ -17,4 +27,4 @@ static inline void callInterruptServer(struct Interrupt* interrupt, ULONG irq, s
         : [code] "a"(interrupt->is_Code)
         : "d1", "a0", "a5", "cc", "memory");
 }
-
+#endif
