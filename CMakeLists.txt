@@ -18,9 +18,6 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     set(CMAKE_INSTALL_PREFIX "${CMAKE_SOURCE_DIR}/install" CACHE PATH "Install path" FORCE)
 endif()
 
-sfdc(sfd/interrupt.sfd)
-target_include_directories(interrupt INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-
 # Native controller implementation belongs to this library. Keep discovery
 # and register access testable without a private emulator service.
 add_library(interrupt_controller STATIC
@@ -31,6 +28,7 @@ add_library(interrupt_controller STATIC
     src/domain.c
     src/domain_tree.c
     src/resolve.c
+    src/sources.c
     src/pending.c
     src/arrival.c
     src/dispatch.c
@@ -40,8 +38,29 @@ add_library(interrupt_controller STATIC
     src/io_apic.c
 )
 
-target_link_libraries(interrupt_controller PUBLIC devicetree interrupt)
+target_link_libraries(interrupt_controller PUBLIC devicetree)
 target_include_directories(interrupt_controller PUBLIC include include/private)
+if(AMIGAOS4)
+    target_include_directories(interrupt_controller PRIVATE include/os4)
+    target_sources(interrupt_controller PRIVATE src/os4/apic_state.c src/os4/delivery.c src/os4/interface.c)
+    add_subdirectory(src/os4)
+    add_library(interrupt INTERFACE)
+    target_include_directories(interrupt INTERFACE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/os4"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    install(DIRECTORY include/os4/ DESTINATION Developer/include)
+    install(FILES include/interfaces/interrupt.h DESTINATION Developer/include/interfaces)
+    install(FILES include/libraries/interrupt.h include/libraries/gic400.h DESTINATION Developer/include/libraries)
+    install(FILES sfd/interrupt.sfd DESTINATION Developer/sfd)
+
+    target_compile_options(interrupt_controller PRIVATE
+        -O2 -ffreestanding -fno-common -msdata=none -Wall -Wextra -Werror)
+    return()
+endif()
+
+sfdc(sfd/interrupt.sfd)
+target_include_directories(interrupt INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(interrupt_controller PUBLIC interrupt)
 target_compile_options(interrupt_controller PRIVATE -O2 -m68040 -fomit-frame-pointer
     -ffreestanding -fno-builtin -fno-common -Wall -Wextra -Werror)
 

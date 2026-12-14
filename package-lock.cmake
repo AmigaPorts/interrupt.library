@@ -13,7 +13,7 @@ CPMDeclarePackage(CMakeAmigaCommon
 )
 # Emu68 devicetree.resource
 CPMDeclarePackage(devicetree.resource
-  GIT_TAG 064095a749f72df8fa5165670a7ed16911a566c7
-  GITHUB_REPOSITORY michalsc/devicetree.resource
+  GIT_TAG 84fe330ef7a975407008ab3652f08fd4e96e0786
+  GITHUB_REPOSITORY AmigaPorts/devicetree.resource
   EXCLUDE_FROM_ALL YES
 )

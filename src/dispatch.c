@@ -103,6 +103,10 @@ int32_t dispatchPendingInterrupt(struct PendingInterruptDispatch* dispatch asm("
     bool returned = irq >= 0 && (dispatch->returned[irq / 32] & (UINT32_C(1) << (irq & 31)));
 
     if (!returned) {
+        if (dispatch->paused) {
+            return 0;
+        }
+
         irq = takePendingInterrupt(interrupts);
 
         if (irq == GIC400_ERR_NOT_FOUND) {
@@ -126,7 +130,8 @@ int32_t dispatchPendingInterrupt(struct PendingInterruptDispatch* dispatch asm("
         dispatch->returned[irq / 32] |= UINT32_C(1) << (irq & 31);
     }
 
-    int32_t status = dispatch->arrival ? completeCollectedInterrupt(dispatch->arrival, irq) :
+    bool shared = (uint32_t)irq >= INTERRUPT_SHARED_FIRST;
+    int32_t status = shared && dispatch->arrival ? completeCollectedInterrupt(dispatch->arrival, irq) :
         completePendingInterrupt(interrupts, irq);
 
     if (status) {

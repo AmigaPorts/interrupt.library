@@ -16,11 +16,9 @@
 #include "controller.h"
 #include "dispatch.h"
 #include "arrival.h"
+#include "sources.h"
 
 #define IRQ_SPURIOUS 1023
-#define IRQ_EDGE 1
-#define IRQ_LOW 2
-#define IRQ_RESERVED 4
 
 struct PcInterruptState;
 
@@ -835,11 +833,6 @@ busy:
     return 0;
 }
 
-static ULONG readCell(const UBYTE* value)
-{
-	return ((ULONG)value[0] << 24) | ((ULONG)value[1] << 16) | ((ULONG)value[2] << 8) | value[3];
-}
-
 static BOOL initController(struct PcInterruptState* state)
 {
     APTR DeviceTreeBase = OpenResource("devicetree.resource");
@@ -871,30 +864,8 @@ static BOOL initController(struct PcInterruptState* state)
 
     state->cpu_count = target.cpu_count;
     state->destination = id;
-    uint32_t* vectors = target.available;
 
-    for (unsigned vector = 32; vector < 255; ++vector) {
-
-        if (!(vectors[vector / 32] & (1UL << (vector & 31)))) {
-            continue;
-        }
-
-        bool pending, active;
-        localApicStatus(&state->local_apic, vector, &pending, &active);
-
-        if (!pending && !active) {
-            state->wake_vector = vector;
-            break;
-        }
-    }
-
-    if (!state->wake_vector) {
-        goto done;
-    }
-
-    vectors[state->wake_vector / 32] &= ~(1UL << (state->wake_vector & 31));
-
-    if (initInterruptVectors(vectors, &state->vectors)) {
+    if (initDeliveryVectors(&state->local_apic, &target, &state->vectors, &state->wake_vector)) {
         goto done;
     }
 
@@ -942,80 +913,11 @@ static BOOL initController(struct PcInterruptState* state)
         goto done;
     }
 
-    uint32_t available[INTERRUPT_WORDS] = {0xffff0000};
+    uint32_t available[INTERRUPT_WORDS] = {0};
 
-    for (ULONG i = 0; i < count; ++i) {
-
-        for (unsigned pin = 0; pin < domains[i].apic.input_count; ++pin) {
-            ULONG irq = INTERRUPT_SHARED_FIRST + domains[i].gsi_base + pin;
-            struct IoApicState hardware;
-
-            if (ioApicState(&domains[i].apic, pin, &hardware)) {
-                goto done;
-            }
-
-            available[irq / 32] |= 1UL << (irq & 31);
-            state->config[irq] = IRQ_LOW; // Shared PCI wiring; clients may select polarity before registration.
-
-            if (!hardware.masked || hardware.delivery_pending || hardware.remote_irr || hardware.delivery_mode ||
-                hardware.logical_destination || (hardware.vector && (hardware.destination != state->destination ||
-                !(vectors[hardware.vector / 32] & (1UL << (hardware.vector & 31)))))) {
-                state->config[irq] |= IRQ_RESERVED;
-            }
-        }
-    }
-
-    APTR property = DT_FindProperty(platform, (CONST_STRPTR)"isa-interrupts");
-    const UBYTE* isa = property ? DT_GetPropValue(property) : NULL;
-
-    if (!isa || DT_GetPropLen(property) != 16 * 12) {
+    if (readInterruptPins(&state->domains, &state->vectors, state->destination, state->config, available) ||
+        initInterruptQueue(DeviceTreeBase, platform, state->max_irqs, state->config, available, &state->pending)) {
         goto done;
-    }
-
-    for (unsigned i = 0; i < 16; ++i) {
-        ULONG gsi = readCell(isa + 12 * i + 4), sense = readCell(isa + 12 * i + 8);
-
-        if (readCell(isa + 12 * i) != i || sense > 3) {
-            goto done;
-        }
-
-        if (gsi >= state->max_irqs - INTERRUPT_SHARED_FIRST) {
-            continue;
-        }
-
-        ULONG irq = INTERRUPT_SHARED_FIRST + gsi;
-        state->config[irq] = (state->config[irq] & IRQ_RESERVED) |
-            ((sense == 1 || sense == 3) ? IRQ_LOW : 0) | ((sense == 0 || sense == 3) ? IRQ_EDGE : 0);
-    }
-
-    property = DT_FindProperty(platform, (CONST_STRPTR)"nmi-interrupts");
-
-    if (!property || DT_GetPropLen(property) % 4) {
-        goto done;
-    }
-
-    const UBYTE* nmi = DT_GetPropValue(property);
-    ULONG length = DT_GetPropLen(property);
-
-    if (length && !nmi) {
-        goto done;
-    }
-
-    for (ULONG i = 0; i < length; i += 4) {
-        ULONG gsi = readCell(nmi + i);
-
-        if (gsi < state->max_irqs - INTERRUPT_SHARED_FIRST) {
-            ULONG irq = INTERRUPT_SHARED_FIRST + gsi;
-            available[irq / 32] &= ~(1UL << (irq & 31));
-        }
-    }
-
-    if (initPendingInterrupts(available, state->max_irqs, 127, &state->pending)) {
-        goto done;
-    }
-
-    for (unsigned irq = 16; irq < 32; ++irq) {
-        setPendingInterruptState(&state->pending, irq, INTERRUPT_ROUTED, 1);
     }
 
     state->handlers = AllocMem(INTERRUPT_IRQ_LIMIT * sizeof(*state->handlers), MEMF_CLEAR);

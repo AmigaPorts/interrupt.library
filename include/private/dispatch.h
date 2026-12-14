@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 #pragma once
 #include "vector.h"
+#include <stdbool.h>
 
 struct ExecBase;
 struct ExceptionContext;
@@ -48,6 +49,7 @@ struct PendingInterruptDispatch {
     struct Interrupt** handlers;
     const struct InterruptArrival* arrival;
     uint32_t returned[(INTERRUPT_IRQ_LIMIT + 31) / 32];
+    bool paused;
 };
 
 // Dispatch one queued IRQ through the original callback ABI. The owner retains
@@ -55,7 +57,8 @@ struct PendingInterruptDispatch {
 // zero. A server can remove itself or recursively dispatch a higher-priority
 // request. Device acknowledgement remains in the server. Hardware arrival
 // collection and APIC completion are separate from callback dispatch. If arrival
-// is supplied, it must use this queue: completion also updates its source mask.
+// is supplied, it must use this queue. Only shared IRQs have a source mask.
+// Pausing blocks new callbacks, but still allows an outstanding completion.
 // Initialize returned to zero. Retain failed completions and retry them before
 // taking another request, without repeating the callback. All controller users
 // and native IRQs must be excluded, including across callback completion.
