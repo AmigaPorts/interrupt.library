@@ -1,0 +1,11 @@
+# Build and install trees of a stand-alone build
+build/
+install/
+.vscode/
+
+# The test suite's own
+tests/.venv/
+tests/runs/
+tests/.machine/
+__pycache__/
+*.pyc
