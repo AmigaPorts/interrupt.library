@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MPL-2.0
+/*
+ * two-rp1.dts - made up: emu68-common's pi5-guest with a second RP1 behind a root port of its
+ * own, whose block of the SoC takes only the messages 8 to 39 and turns them into other
+ * interrupts of the GIC than the first one's. No board has it. What it shows: rp1.intc reads
+ * everything about an RP1 from the tree, and keeps two apart.
+ *
+ *     the first RP1     registers at 0xf3108000, messages 0 to 63, message n is SPI 0x80 + n
+ *     the second RP1    registers at 0xf8108000, messages 8 to 35, message n is SPI 0x1c + n
+ */
+/include/ "pi5-guest.dts"
+
+/ {
+	axi {   /* #address-cells = <2>, #size-cells = <2> */
+		/* pi5-guest's records, as a property is replaced whole, and one more. */
+		ranges = <0x10 0x00000000  0x0 0xf6000000  0x0 0x02000000>,
+		         <0x10 0x02000000  0x0 0xf2c00000  0x0 0x00004000>,
+		         <0x10 0x02008000  0x0 0xf2c04000  0x0 0x00006000>,
+		         <0x10 0x02030000  0x0 0xf2c0c000  0x0 0x00001000>,
+		         <0x10 0x7c000000  0x0 0xf4000000  0x0 0x02000000>,
+		         <0x10 0x7fff9000  0x0 0xf2480000  0x0 0x00003000>,
+		         <0x1b 0x00000000  0x0 0x80000000  0x0 0x30000000>,
+		         <0x1f 0x00000000  0x0 0xf3000000  0x0 0x00400000>,
+		         <0x1e 0x00000000  0x0 0xf8000000  0x0 0x00400000>;  /* the second RP1 */
+
+		pcie@1000140000 {
+			compatible = "brcm,bcm2712-pcie";
+			reg = <0x10 0x140000 0x00 0x9310>;
+			device_type = "pci";
+			status = "reserved";
+			#address-cells = <3>;
+			#size-cells = <2>;
+			ranges = <0x2000000 0x00 0x00  0x1e 0x00  0x00 0x400000>;
+			msi-parent = <0x7001>;
+
+			rp1 {
+				phandle = <0x7002>;
+				compatible = "simple-bus";
+				#address-cells = <2>;
+				#size-cells = <2>;
+				#interrupt-cells = <2>;
+				interrupt-controller;
+				interrupt-parent = <0x7002>;
+				ranges = <0xc0 0x40000000  0x2000000 0x00 0x00  0x00 0x410000>;
+
+				gpio@d0000 {
+					compatible = "raspberrypi,rp1-gpio";
+					reg = <0xc0 0x400d0000 0x00 0xc000>;
+					interrupts = <0 4>;
+				};
+
+				usb@200000 {
+					compatible = "snps,dwc3";
+					reg = <0xc0 0x40200000 0x00 0x100000>;
+					interrupts = <31 1>;
+				};
+
+				/* Two lines whose messages the SoC's block does not take */
+				low@10000 {
+					compatible = "made-up,line";
+					reg = <0xc0 0x40010000 0x00 0x1000>;
+					interrupts = <7 4>, <40 4>;
+				};
+			};
+		};
+
+		msi-controller@1000150000 {
+			phandle = <0x7001>;
+			compatible = "brcm,bcm2712-mip";
+			reg = <0x10 0x150000 0x00 0xc0>;
+			status = "reserved";
+			msi-controller;
+			brcm,msi-offset = <8>;
+			msi-ranges = <0x01 0x00 0x1c 0x01 0x1c>;
+		};
+	};
+};

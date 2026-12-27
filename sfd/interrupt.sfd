@@ -1,0 +1,30 @@
+==id $Id: interrupt.sfd 2.1 $
+* "interrupt.library"
+==base _InterruptBase
+==basetype struct Library *
+==libname interrupt.library
+==include <exec/types.h>
+==include <exec/interrupts.h>
+==include <utility/tagitem.h>
+==include <libraries/interrupt.h>
+==bias 30
+==public
+* The offsets from -30 on were those of version 1 of a library of this name, the PC's, with other
+* calls there: open the library with version 2.
+LONG ResolveInterrupt(APTR controller, CONST ULONG *specifier, ULONG cells, struct InterruptRoute *route) (A0,A1,D0,A2)
+LONG AddInterruptServer(ULONG number, ULONG flags, struct Interrupt *server) (D0,D1,A1)
+LONG RemInterruptServer(ULONG number, struct Interrupt *server) (D0,A1)
+LONG EnableInterrupt(ULONG number) (D0)
+LONG DisableInterrupt(ULONG number) (D0)
+ULONG GetInterruptAttrsA(ULONG number, CONST struct TagItem *tagList) (D0,A0)
+==varargs
+ULONG GetInterruptAttrs(ULONG number, ULONG tag1Type, ...) (D0,A0)
+ULONG SetInterruptAttrsA(ULONG number, CONST struct TagItem *tagList) (D0,A0)
+==varargs
+ULONG SetInterruptAttrs(ULONG number, ULONG tag1Type, ...) (D0,A0)
+struct InterruptController *NextInterruptController(struct InterruptController *previous) (A0)
+LONG AddInterruptController(struct InterruptController *controller) (A0)
+LONG RemInterruptController(struct InterruptController *controller) (A0)
+LONG AllocInterruptMessages(APTR controller, ULONG count, ULONG flags, struct InterruptMessage *messages) (A0,D0,D1,A1)
+LONG FreeInterruptMessages(CONST struct InterruptMessage *messages, ULONG count) (A0,D0)
+==end

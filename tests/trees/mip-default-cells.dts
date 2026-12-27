@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MPL-2.0
+/*
+ * mip-default-cells.dts - made up: emu68-common's pi5-guest with a further MIP on a bus of its
+ * own that has no "#size-cells". The Devicetree Specification's default is then 1 (it is 2 for
+ * "#address-cells"), so an entry of the MIP's "reg" is three cells. No board has it. What it
+ * shows: bcm2712-mip.intc finds the second entry, the address a device writes to, there too.
+ *
+ *     this MIP    registers at 0xf9000000, 4 messages, the values 0 to 3, address 0x1234567000
+ */
+/include/ "pi5-guest.dts"
+
+/ {     /* #address-cells = <2>, #size-cells = <2> */
+	default-cells@2000000000 {
+		compatible = "simple-bus";
+		#address-cells = <2>;
+		ranges = <0x20 0x00000000  0x0 0xf9000000  0x00010000>;
+
+		msi-controller@2000000000 {
+			compatible = "brcm,bcm2712-mip";
+			reg = <0x20 0x00000000  0xc0>,
+			      <0x12 0x34567000  0x1000>;
+			msi-controller;
+			msi-ranges = <0x01 0x00 0x40 0x01 0x04>;
+		};
+	};
+};
