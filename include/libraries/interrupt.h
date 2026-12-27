@@ -174,6 +174,13 @@ struct InterruptMessage
  */
 struct InterruptController;
 
+/* Native AmigaOS 4 uses the PowerPC C calling convention. */
+#ifdef __amigaos4__
+#define INTC_REG(reg)
+#else
+#define INTC_REG(reg) __asm(reg)
+#endif
+
 struct InterruptControllerOps
 {
 	/*
@@ -188,8 +195,8 @@ struct InterruptControllerOps
 	 * the wrong count of cells, or values the binding does not have. A line beyond ic_Lines is
 	 * refused by the library.
 	 */
-	LONG (*ico_Decode)(struct InterruptController *controller __asm("a0"), CONST ULONG *specifier __asm("a1"),
-					   ULONG cells __asm("d0"), struct InterruptRoute *route __asm("a2"));
+	LONG (*ico_Decode)(struct InterruptController *controller INTC_REG("a0"), CONST ULONG *specifier INTC_REG("a1"),
+					   ULONG cells INTC_REG("d0"), struct InterruptRoute *route INTC_REG("a2"));
 	/*
 	 * ico_Startup: for AddInterruptServer(), when a line gets its first server. Set the trigger
 	 * from @flags (INTF_EDGE, INTF_ACTIVE_LOW), keep @target as what the line calls when it rings
@@ -204,14 +211,14 @@ struct InterruptControllerOps
 	 * for a trigger the hardware does not have, for one. With an error the line is as it was:
 	 * disabled, without a target.
 	 */
-	LONG (*ico_Startup)(struct InterruptController *controller __asm("a0"), ULONG line __asm("d0"),
-						ULONG flags __asm("d1"), struct Interrupt *target __asm("a1"));
+	LONG (*ico_Startup)(struct InterruptController *controller INTC_REG("a0"), ULONG line INTC_REG("d0"),
+						ULONG flags INTC_REG("d1"), struct Interrupt *target INTC_REG("a1"));
 	/*
 	 * ico_Shutdown: for RemInterruptServer(), when a line's last server leaves. Disable the line
 	 * and forget its target: the library frees what the target points to right after, so when
 	 * this returns the line must not call it any more. It cannot fail.
 	 */
-	void (*ico_Shutdown)(struct InterruptController *controller __asm("a0"), ULONG line __asm("d0"));
+	void (*ico_Shutdown)(struct InterruptController *controller INTC_REG("a0"), ULONG line INTC_REG("d0"));
 	/*
 	 * ico_Retarget: the servers of a line that runs have changed. Call @target from now on, in
 	 * place of the one before, without disabling the line. The library calls this when a second
@@ -221,8 +228,8 @@ struct InterruptControllerOps
 	 * @flags are the line's again: the trigger is unchanged, INTF_UNCHECKED may be new. When
 	 * this returns the line must not call the old target any more. It cannot fail.
 	 */
-	void (*ico_Retarget)(struct InterruptController *controller __asm("a0"), ULONG line __asm("d0"),
-						 ULONG flags __asm("d1"), struct Interrupt *target __asm("a1"));
+	void (*ico_Retarget)(struct InterruptController *controller INTC_REG("a0"), ULONG line INTC_REG("d0"),
+						 ULONG flags INTC_REG("d1"), struct Interrupt *target INTC_REG("a1"));
 	/*
 	 * ico_GetAttr: for GetInterruptAttrsA(). Read one attribute of a line into @value. @tag is
 	 * one of INTA_Enabled, INTA_Pending, INTA_Active, INTA_Priority, INTA_CPUs, INTA_Unclaimed and
@@ -232,8 +239,8 @@ struct InterruptControllerOps
 	 * Return: TRUE, or FALSE with @value untouched for an attribute this controller does not
 	 * have, or does not have for this line now.
 	 */
-	BOOL (*ico_GetAttr)(struct InterruptController *controller __asm("a0"), ULONG line __asm("d0"),
-						ULONG tag __asm("d1"), ULONG *value __asm("a1"));
+	BOOL (*ico_GetAttr)(struct InterruptController *controller INTC_REG("a0"), ULONG line INTC_REG("d0"),
+						ULONG tag INTC_REG("d1"), ULONG *value INTC_REG("a1"));
 	/*
 	 * ico_SetAttr: for SetInterruptAttrsA(), EnableInterrupt() and DisableInterrupt(). Set one
 	 * attribute of a line to @value. @tag is one of those marked S in the list of INTA_ tags.
@@ -243,8 +250,8 @@ struct InterruptControllerOps
 	 * Return: TRUE, or FALSE with nothing changed for an attribute this controller does not have
 	 * and for a value it does not take.
 	 */
-	BOOL (*ico_SetAttr)(struct InterruptController *controller __asm("a0"), ULONG line __asm("d0"),
-						ULONG tag __asm("d1"), ULONG value __asm("d2"));
+	BOOL (*ico_SetAttr)(struct InterruptController *controller INTC_REG("a0"), ULONG line INTC_REG("d0"),
+						ULONG tag INTC_REG("d1"), ULONG value INTC_REG("d2"));
 	/*
 	 * ico_AllocMessages: for AllocInterruptMessages(). Set @count free messages aside and
 	 * describe each in @messages: im_Number its line, from 0 (the library adds ic_FirstNumber),
@@ -257,15 +264,17 @@ struct InterruptControllerOps
 	 * Return: INTERR_OK, or INTERR_NO_MESSAGES when fewer are free or no block fits. All or
 	 * none: with an error no message is set aside. NULL in a controller without messages.
 	 */
-	LONG (*ico_AllocMessages)(struct InterruptController *controller __asm("a0"), ULONG count __asm("d0"),
-							  ULONG flags __asm("d1"), struct InterruptMessage *messages __asm("a1"));
+	LONG (*ico_AllocMessages)(struct InterruptController *controller INTC_REG("a0"), ULONG count INTC_REG("d0"),
+							  ULONG flags INTC_REG("d1"), struct InterruptMessage *messages INTC_REG("a1"));
 	/*
 	 * ico_FreeMessage: for FreeInterruptMessages(), once a message. Mark the message of @line
 	 * free again. The library has checked that the line has no server, so it is disabled. It
 	 * cannot fail. NULL in a controller without messages.
 	 */
-	void (*ico_FreeMessage)(struct InterruptController *controller __asm("a0"), ULONG line __asm("d0"));
+	void (*ico_FreeMessage)(struct InterruptController *controller INTC_REG("a0"), ULONG line INTC_REG("d0"));
 };
+
+#undef INTC_REG
 
 #define INTC_ANY_NUMBER 0xFFFFFFFFUL /* ic_FirstNumber: let the library choose */
 #define INTC_FIRST_FREE_NUMBER 1024UL /* where the numbers it chooses start */

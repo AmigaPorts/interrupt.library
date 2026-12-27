@@ -174,3 +174,21 @@ MPL-2.0. `gic-400.intc` is built from the sources of
 [emu68-gic400-library](https://github.com/rondoval/emu68-gic400-library), under the MPL-2.0
 option of its licence. The register facts of the RP1 and the MIP are those of Linux's
 `drivers/mfd/rp1.c` and `drivers/irqchip/irq-bcm2712-mip.c`; no code was taken from either.
+
+### Using the SDK from another driver
+
+With CMakeAmigaCommon's `sfdc()` already available, a driver can build just the
+client headers from this checkout. The driver stack build stays separate.
+
+```cmake
+add_subdirectory("${interrupt_source}/sfd" interrupt-sdk)
+target_link_libraries(my_driver PRIVATE interrupt)
+```
+
+Both builds install the source SFD in `Developer/sfd`.
+
+For AmigaOS 4, use [sfdc 1.15](https://github.com/AmigaPorts/sfdc/tree/08c2934459fc6dec6fc6db43f93c5b648f0797e5)
+and [CMakeAmigaCommon with OS4 support](https://github.com/AmigaPorts/cmake-amiga-common-library/tree/3ffdf1dc50372505dcdb3e6dcdb216dfc791301c).
+With the OS4 toolchain the same target generates `interfaces/interrupt.h`,
+`inline4/interrupt.h` and `proto/interrupt.h`. The controller callbacks use the
+native PowerPC calling convention. This builds client headers only.

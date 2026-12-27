@@ -112,6 +112,7 @@ interrupt_module(gic400_forwarder gic400.library 2 0
 install(DIRECTORY include/ DESTINATION include)
 install(DIRECTORY ${INTERRUPT_GENERATED_INCLUDE_DIR}/ DESTINATION include)
 install(DIRECTORY ${INTERRUPT_GENERATED_FD_DIR}/ DESTINATION Developer/FD)
+install(FILES sfd/interrupt.sfd DESTINATION Developer/sfd)
 install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Autodocs DESTINATION Developer)
 
 install(TARGETS interrupt_headers EXPORT InterruptLibraryTargets)
