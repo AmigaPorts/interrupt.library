@@ -125,8 +125,8 @@ static LONG controller_place(struct InterruptBase *base, struct InterruptControl
  * Return: INTERR_OK with ic_FirstNumber set, or INTERR_BAD_ARGUMENT, INTERR_REGISTERED (the node
  * or the numbers are another controller's), INTERR_NO_MEMORY.
  */
-LONG LibAddInterruptController(struct InterruptController *controller asm("a0"),
-							   struct InterruptBase *base asm("a6"))
+LONG LibAddInterruptController(struct InterruptController *controller INT_REG("a0"),
+							   struct InterruptBase *base INT_REG("a6"))
 {
 	struct ExecBase *SysBase = base->sysBase;
 
@@ -138,7 +138,7 @@ LONG LibAddInterruptController(struct InterruptController *controller asm("a0"),
 																	   : controller_place(base, controller);
 	if (result == INTERR_OK)
 	{
-		controller->ic_Private = AllocMem(controller->ic_Lines * sizeof(struct InterruptLine *), MEMF_PUBLIC | MEMF_CLEAR);
+		controller->ic_Private = alloc_record(SysBase, controller->ic_Lines * sizeof(struct InterruptLine *));
 		if (controller->ic_Private == NULL)
 			result = INTERR_NO_MEMORY;
 	}
@@ -180,8 +180,8 @@ static BOOL controller_has_servers(const struct InterruptController *controller)
  * Return: INTERR_OK, INTERR_BAD_ARGUMENT, INTERR_NOT_FOUND for one that is not registered,
  * INTERR_BUSY while a line of it has a server.
  */
-LONG LibRemInterruptController(struct InterruptController *controller asm("a0"),
-							   struct InterruptBase *base asm("a6"))
+LONG LibRemInterruptController(struct InterruptController *controller INT_REG("a0"),
+							   struct InterruptBase *base INT_REG("a6"))
 {
 	struct ExecBase *SysBase = base->sysBase;
 
@@ -199,7 +199,7 @@ LONG LibRemInterruptController(struct InterruptController *controller asm("a0"),
 		Disable();
 		Remove(&controller->ic_Node);
 		Enable();
-		FreeMem(controller->ic_Private, controller->ic_Lines * sizeof(struct InterruptLine *));
+		free_record(SysBase, controller->ic_Private, controller->ic_Lines * sizeof(struct InterruptLine *));
 		controller->ic_Private = NULL;
 	}
 	ReleaseSemaphore(&base->lock);
@@ -213,8 +213,8 @@ LONG LibRemInterruptController(struct InterruptController *controller asm("a0"),
  *
  * Return: the next one, or NULL after the last.
  */
-struct InterruptController *LibNextInterruptController(struct InterruptController *previous asm("a0"),
-													   struct InterruptBase *base asm("a6"))
+struct InterruptController *LibNextInterruptController(struct InterruptController *previous INT_REG("a0"),
+													   struct InterruptBase *base INT_REG("a6"))
 {
 	struct ExecBase *SysBase = base->sysBase;
 

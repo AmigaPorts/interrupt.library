@@ -143,8 +143,8 @@ static BOOL line_may_be_set(struct InterruptController *controller, ULONG index,
  * Return: how many tags were answered. A tag the line's controller does not have leaves its
  * ULONG untouched; 0 also for a number that is nobody's.
  */
-ULONG LibGetInterruptAttrsA(ULONG number asm("d0"), CONST struct TagItem *tags asm("a0"),
-							struct InterruptBase *base asm("a6"))
+ULONG LibGetInterruptAttrsA(ULONG number INT_REG("d0"), CONST struct TagItem *tags INT_REG("a0"),
+							struct InterruptBase *base INT_REG("a6"))
 {
 	ULONG index = 0;
 	struct InterruptController *controller = line_find(base, number, &index);
@@ -179,8 +179,8 @@ ULONG LibGetInterruptAttrsA(ULONG number asm("d0"), CONST struct TagItem *tags a
  * Return: how many tags the line's controller took; 0 also for a number that is nobody's.
  * INTA_Enabled, TRUE, is not taken for a line without a server.
  */
-ULONG LibSetInterruptAttrsA(ULONG number asm("d0"), CONST struct TagItem *tags asm("a0"),
-							struct InterruptBase *base asm("a6"))
+ULONG LibSetInterruptAttrsA(ULONG number INT_REG("d0"), CONST struct TagItem *tags INT_REG("a0"),
+							struct InterruptBase *base INT_REG("a6"))
 {
 	ULONG index = 0;
 	struct InterruptController *controller = line_find(base, number, &index);
@@ -232,7 +232,7 @@ static LONG line_enable(struct InterruptBase *base, ULONG number, BOOL enable)
  *
  * Return: INTERR_OK, INTERR_BAD_NUMBER, INTERR_NOT_FOUND, INTERR_UNSUPPORTED.
  */
-LONG LibEnableInterrupt(ULONG number asm("d0"), struct InterruptBase *base asm("a6"))
+LONG LibEnableInterrupt(ULONG number INT_REG("d0"), struct InterruptBase *base INT_REG("a6"))
 {
 	return line_enable(base, number, TRUE);
 }
@@ -247,7 +247,7 @@ LONG LibEnableInterrupt(ULONG number asm("d0"), struct InterruptBase *base asm("
  *
  * Return: INTERR_OK, INTERR_BAD_NUMBER, INTERR_UNSUPPORTED.
  */
-LONG LibDisableInterrupt(ULONG number asm("d0"), struct InterruptBase *base asm("a6"))
+LONG LibDisableInterrupt(ULONG number INT_REG("d0"), struct InterruptBase *base INT_REG("a6"))
 {
 	return line_enable(base, number, FALSE);
 }

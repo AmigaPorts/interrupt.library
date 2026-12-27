@@ -51,6 +51,9 @@
 
 #define INTERRUPTNAME "interrupt.library"
 #define INTERRUPT_VERSION 2
+#ifdef __amigaos4__
+#define INTERRUPT_INTERFACE "interrupt"
+#endif
 
 /*
  * Errors: the result of every call that returns a LONG. -1 to -8 have the values and

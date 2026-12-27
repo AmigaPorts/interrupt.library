@@ -2,6 +2,24 @@
 cmake_minimum_required(VERSION 3.14.0)
 project(interrupt.library VERSION 2.1 LANGUAGES C)
 
+if(AMIGAOS4)
+    include(FetchContent)
+    FetchContent_Declare(CMakeAmigaCommon
+        GIT_REPOSITORY https://github.com/AmigaPorts/cmake-amiga-common-library.git
+        GIT_TAG 3ffdf1dc50372505dcdb3e6dcdb216dfc791301c)
+    FetchContent_Declare(devicetree
+        GIT_REPOSITORY https://github.com/AmigaPorts/devicetree.resource.git
+        GIT_TAG 84fe330ef7a975407008ab3652f08fd4e96e0786)
+    # Headers only, under the MPL-2.0 option.
+    FetchContent_Declare(emu68-common
+        GIT_REPOSITORY https://github.com/rondoval/emu68-common.git
+        GIT_TAG 6370f1722dca6f959e3e53c92541b5d620e463f1
+        SOURCE_SUBDIR include)
+    FetchContent_MakeAvailable(CMakeAmigaCommon devicetree emu68-common)
+    add_subdirectory(os4)
+    return()
+endif()
+
 # interrupt.library and what belongs to it, for Emu68 to embed (AGENTS.md):
 #
 #   interrupt.library   the core: controllers, lines, servers. No hardware of its own

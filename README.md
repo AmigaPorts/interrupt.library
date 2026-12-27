@@ -192,3 +192,37 @@ and [CMakeAmigaCommon with OS4 support](https://github.com/AmigaPorts/cmake-amig
 With the OS4 toolchain the same target generates `interfaces/interrupt.h`,
 `inline4/interrupt.h` and `proto/interrupt.h`. The controller callbacks use the
 native PowerPC calling convention. This builds client headers only.
+
+## Native AmigaOS 4 build on the PC branch
+
+The OS4 module uses the same controller list, routing, server management,
+attributes and message allocator as the 68k core. The PowerPC layer supplies
+the Resident, Exec interface and native interrupt server calling convention.
+
+Use the AmigaDev PowerPC AmigaOS toolchain and put AmigaPorts sfdc 1.15
+on the build host's PATH. Earlier sfdc versions can fail on the tag calls.
+
+```sh
+cmake -S . -B build-os4 -DPPC_CRT=custom -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_TOOLCHAIN_FILE=/opt/ppc-amigaos/lib/ppc-amigaos.cmake
+cmake --build build-os4 --target interrupt.library.kmod
+```
+
+Load `devicetree.resource.kmod`, `interrupt.library.kmod`, `apic.intc.kmod`
+and then `pcie.library.kmod` in KickLayout. The APIC module registers the
+controllers and provides the old PC `main` interface. Use the named interface
+for the generated v2 SDK, including from C++ where the generated
+`CreateIFace` convenience function would request the legacy `main` interface.
+
+```c
+struct Library *base = IExec->OpenLibrary(INTERRUPTNAME, INTERRUPT_VERSION);
+if (base) {
+    struct InterruptIFace *irq = (APTR)IExec->GetInterface(base,
+        INTERRUPT_INTERFACE, INTERRUPT_VERSION, NULL);
+    if (irq) {
+        /* Use irq here. */
+        IExec->DropInterface((struct Interface *)irq);
+    }
+    IExec->CloseLibrary(base);
+}
+```

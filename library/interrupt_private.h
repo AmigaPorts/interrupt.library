@@ -29,11 +29,21 @@
 #include <exec/interrupts.h>
 #include <exec/libraries.h>
 #include <exec/lists.h>
+#include <exec/memory.h>
 #include <exec/semaphores.h>
+
+#ifdef __amigaos4__
+#include <interfaces/exec.h>
+#include <inline4/exec.h>
+#define IExec ((struct ExecIFace *)SysBase->MainInterface)
+#define INT_REG(reg)
+#else
+#define INT_REG(reg) asm(reg)
+#endif
 
 #ifdef __INTELLISENSE__
 #include <clib/exec_protos.h>
-#else
+#elif !defined(__amigaos4__)
 #include <proto/exec.h>
 #endif
 
@@ -86,6 +96,41 @@ struct InterruptLine
 	ULONG count;			   /* how many servers */
 };
 
+/**
+ * alloc_record() - Allocate cleared storage for controller and server records.
+ * @SysBase: exec.library.
+ * @size: number of bytes.
+ *
+ * Return: storage or NULL.
+ */
+static inline APTR alloc_record(struct ExecBase *SysBase, ULONG size)
+{
+#ifdef __amigaos4__
+    const struct TagItem tags[] = {
+        { AVT_Type, MEMF_SHARED }, { AVT_ClearWithValue, 0 }, { TAG_DONE, 0 }
+    };
+    return AllocVecTagList(size, tags);
+#else
+    return AllocMem(size, MEMF_PUBLIC | MEMF_CLEAR);
+#endif
+}
+
+/**
+ * free_record() - Release storage from alloc_record().
+ * @SysBase: exec.library.
+ * @record: allocation.
+ * @size: number of bytes.
+ */
+static inline void free_record(struct ExecBase *SysBase, APTR record, ULONG size)
+{
+#ifdef __amigaos4__
+    (void)size;
+    FreeVec(record);
+#else
+    FreeMem(record, size);
+#endif
+}
+
 /* controllers.c */
 struct InterruptController *controller_by_number(struct InterruptBase *base, ULONG number);
 struct InterruptController *controller_by_key(struct InterruptBase *base, APTR key);
@@ -110,30 +155,35 @@ static inline struct InterruptLine **controller_lines(const struct InterruptCont
 struct InterruptController *controller_find(struct InterruptBase *base, APTR key);
 
 /* chain.c: the server of a line with several servers; is_Data is the struct InterruptLine */
+#ifdef __amigaos4__
+struct ExceptionContext;
+ULONG chain_run(struct ExceptionContext *context, struct ExecBase *sys, struct InterruptLine *line);
+#else
 extern ULONG chain_run(void);
+#endif
 
 /* The calls */
-LONG LibResolveInterrupt(APTR key asm("a0"), CONST ULONG *specifier asm("a1"), ULONG cells asm("d0"),
-						 struct InterruptRoute *route asm("a2"), struct InterruptBase *base asm("a6"));
-LONG LibAddInterruptServer(ULONG number asm("d0"), ULONG flags asm("d1"), struct Interrupt *server asm("a1"),
-						   struct InterruptBase *base asm("a6"));
-LONG LibRemInterruptServer(ULONG number asm("d0"), struct Interrupt *server asm("a1"),
-						   struct InterruptBase *base asm("a6"));
-LONG LibEnableInterrupt(ULONG number asm("d0"), struct InterruptBase *base asm("a6"));
-LONG LibDisableInterrupt(ULONG number asm("d0"), struct InterruptBase *base asm("a6"));
-ULONG LibGetInterruptAttrsA(ULONG number asm("d0"), CONST struct TagItem *tags asm("a0"),
-							struct InterruptBase *base asm("a6"));
-ULONG LibSetInterruptAttrsA(ULONG number asm("d0"), CONST struct TagItem *tags asm("a0"),
-							struct InterruptBase *base asm("a6"));
-struct InterruptController *LibNextInterruptController(struct InterruptController *previous asm("a0"),
-													   struct InterruptBase *base asm("a6"));
-LONG LibAddInterruptController(struct InterruptController *controller asm("a0"),
-							   struct InterruptBase *base asm("a6"));
-LONG LibRemInterruptController(struct InterruptController *controller asm("a0"),
-							   struct InterruptBase *base asm("a6"));
-LONG LibAllocInterruptMessages(APTR key asm("a0"), ULONG count asm("d0"), ULONG flags asm("d1"),
-							   struct InterruptMessage *messages asm("a1"), struct InterruptBase *base asm("a6"));
-LONG LibFreeInterruptMessages(CONST struct InterruptMessage *messages asm("a0"), ULONG count asm("d0"),
-							  struct InterruptBase *base asm("a6"));
+LONG LibResolveInterrupt(APTR key INT_REG("a0"), CONST ULONG *specifier INT_REG("a1"), ULONG cells INT_REG("d0"),
+						 struct InterruptRoute *route INT_REG("a2"), struct InterruptBase *base INT_REG("a6"));
+LONG LibAddInterruptServer(ULONG number INT_REG("d0"), ULONG flags INT_REG("d1"), struct Interrupt *server INT_REG("a1"),
+						   struct InterruptBase *base INT_REG("a6"));
+LONG LibRemInterruptServer(ULONG number INT_REG("d0"), struct Interrupt *server INT_REG("a1"),
+						   struct InterruptBase *base INT_REG("a6"));
+LONG LibEnableInterrupt(ULONG number INT_REG("d0"), struct InterruptBase *base INT_REG("a6"));
+LONG LibDisableInterrupt(ULONG number INT_REG("d0"), struct InterruptBase *base INT_REG("a6"));
+ULONG LibGetInterruptAttrsA(ULONG number INT_REG("d0"), CONST struct TagItem *tags INT_REG("a0"),
+							struct InterruptBase *base INT_REG("a6"));
+ULONG LibSetInterruptAttrsA(ULONG number INT_REG("d0"), CONST struct TagItem *tags INT_REG("a0"),
+							struct InterruptBase *base INT_REG("a6"));
+struct InterruptController *LibNextInterruptController(struct InterruptController *previous INT_REG("a0"),
+													   struct InterruptBase *base INT_REG("a6"));
+LONG LibAddInterruptController(struct InterruptController *controller INT_REG("a0"),
+							   struct InterruptBase *base INT_REG("a6"));
+LONG LibRemInterruptController(struct InterruptController *controller INT_REG("a0"),
+							   struct InterruptBase *base INT_REG("a6"));
+LONG LibAllocInterruptMessages(APTR key INT_REG("a0"), ULONG count INT_REG("d0"), ULONG flags INT_REG("d1"),
+							   struct InterruptMessage *messages INT_REG("a1"), struct InterruptBase *base INT_REG("a6"));
+LONG LibFreeInterruptMessages(CONST struct InterruptMessage *messages INT_REG("a0"), ULONG count INT_REG("d0"),
+							  struct InterruptBase *base INT_REG("a6"));
 
 #endif /* INTERRUPT_PRIVATE_H */

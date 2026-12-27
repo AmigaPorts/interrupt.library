@@ -11,7 +11,9 @@
 
 #include <debug.h>
 
-#ifdef __INTELLISENSE__
+#ifdef __amigaos4__
+#include <inline4/devicetree.h>
+#elif defined(__INTELLISENSE__)
 #include <clib/devicetree_protos.h>
 #else
 #include <proto/devicetree.h>
@@ -82,19 +84,18 @@ static struct InterruptController *module_try(struct InterruptBase *base, APTR k
 }
 
 /**
- * module_load() - Look for the module of a controller's node.
+ * module_from_node() - Look for the module of a controller's node.
  * @base: library base.
  * @key: the node.
+ * @DeviceTreeBase: open resource or native device tree interface.
  *
  * Return: the controller a module registered for the node, or NULL.
  */
-static struct InterruptController *module_load(struct InterruptBase *base, APTR key)
+static struct InterruptController *module_from_node(struct InterruptBase *base, APTR key, APTR DeviceTreeBase)
 {
-	struct ExecBase *SysBase = base->sysBase;
-	APTR DeviceTreeBase = OpenResource((CONST_STRPTR) "devicetree.resource");
-
-	if (DeviceTreeBase == NULL)
-		return NULL;
+#ifdef __amigaos4__
+    struct DeviceTreeIFace *IDeviceTree = DeviceTreeBase;
+#endif
 
 	APTR property = DT_FindProperty(key, (CONST_STRPTR) "compatible");
 	const char *names = property != NULL ? (const char *)DT_GetPropValue(property) : NULL;
@@ -118,6 +119,34 @@ static struct InterruptController *module_load(struct InterruptBase *base, APTR 
 
 	const char *name = (const char *)DT_GetKeyName(key);
 	return name != NULL ? module_try(base, key, name) : NULL;
+}
+
+/**
+ * module_load() - Hold the tree interface while looking up a controller module.
+ * @base: library base.
+ * @key: controller node.
+ *
+ * Return: the registered controller or NULL.
+ */
+static struct InterruptController *module_load(struct InterruptBase *base, APTR key)
+{
+    struct ExecBase *SysBase = base->sysBase;
+    APTR tree = OpenResource((CONST_STRPTR)"devicetree.resource");
+
+    if (!tree)
+        return NULL;
+
+#ifdef __amigaos4__
+    struct Interface *api = GetInterface(tree, "main", 1, NULL);
+    if (!api)
+        return NULL;
+
+    struct InterruptController *controller = module_from_node(base, key, api);
+    DropInterface(api);
+    return controller;
+#else
+    return module_from_node(base, key, tree);
+#endif
 }
 
 /**
@@ -153,8 +182,8 @@ struct InterruptController *controller_find(struct InterruptBase *base, APTR key
  * does not understand; INTERR_BAD_NUMBER for a line it does not have. @route is untouched
  * with an error.
  */
-LONG LibResolveInterrupt(APTR key asm("a0"), CONST ULONG *specifier asm("a1"), ULONG cells asm("d0"),
-						 struct InterruptRoute *route asm("a2"), struct InterruptBase *base asm("a6"))
+LONG LibResolveInterrupt(APTR key INT_REG("a0"), CONST ULONG *specifier INT_REG("a1"), ULONG cells INT_REG("d0"),
+						 struct InterruptRoute *route INT_REG("a2"), struct InterruptBase *base INT_REG("a6"))
 {
 	if (key == NULL || specifier == NULL || route == NULL)
 		return INTERR_BAD_ARGUMENT;

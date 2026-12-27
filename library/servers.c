@@ -45,7 +45,7 @@ static struct InterruptServer *line_find_server(const struct InterruptLine *line
  */
 static struct InterruptServer *server_alloc(struct ExecBase *SysBase, struct Interrupt *server)
 {
-	struct InterruptServer *record = AllocMem(sizeof(*record), MEMF_PUBLIC | MEMF_CLEAR);
+	struct InterruptServer *record = alloc_record(SysBase, sizeof(*record));
 
 	if (record != NULL)
 	{
@@ -85,13 +85,13 @@ static LONG line_add_first_server(struct InterruptBase *base, struct InterruptCo
 								  ULONG flags, struct Interrupt *server)
 {
 	struct ExecBase *SysBase = base->sysBase;
-	struct InterruptLine *line = AllocMem(sizeof(*line), MEMF_PUBLIC | MEMF_CLEAR);
+	struct InterruptLine *line = alloc_record(SysBase, sizeof(*line));
 	struct InterruptServer *record = line != NULL ? server_alloc(SysBase, server) : NULL;
 
 	if (record == NULL)
 	{
 		if (line != NULL)
-			FreeMem(line, sizeof(*line));
+			free_record(SysBase, line, sizeof(*line));
 		return INTERR_NO_MEMORY;
 	}
 
@@ -115,8 +115,8 @@ static LONG line_add_first_server(struct InterruptBase *base, struct InterruptCo
 		Disable();
 		controller_lines(controller)[index] = NULL;
 		Enable();
-		FreeMem(record, sizeof(*record));
-		FreeMem(line, sizeof(*line));
+		free_record(SysBase, record, sizeof(*record));
+		free_record(SysBase, line, sizeof(*line));
 	}
 	return result;
 }
@@ -182,8 +182,8 @@ static LONG line_add_server(struct InterruptBase *base, struct InterruptControll
  * Return: INTERR_OK, also for a server that is on the line already; INTERR_BAD_ARGUMENT,
  * INTERR_BAD_NUMBER, INTERR_TRIGGER, INTERR_NO_MEMORY, or the controller's error.
  */
-LONG LibAddInterruptServer(ULONG number asm("d0"), ULONG flags asm("d1"), struct Interrupt *server asm("a1"),
-						   struct InterruptBase *base asm("a6"))
+LONG LibAddInterruptServer(ULONG number INT_REG("d0"), ULONG flags INT_REG("d1"), struct Interrupt *server INT_REG("a1"),
+						   struct InterruptBase *base INT_REG("a6"))
 {
 	struct ExecBase *SysBase = base->sysBase;
 
@@ -228,8 +228,8 @@ static void line_remove_server(struct InterruptBase *base, struct InterruptContr
 		Disable();
 		controller_lines(controller)[index] = NULL;
 		Enable();
-		FreeMem(record, sizeof(*record));
-		FreeMem(line, sizeof(*line));
+		free_record(SysBase, record, sizeof(*record));
+		free_record(SysBase, line, sizeof(*line));
 		return;
 	}
 	if (line->count == 2)
@@ -247,7 +247,7 @@ static void line_remove_server(struct InterruptBase *base, struct InterruptContr
 	Remove(&record->node);
 	line->count--;
 	Enable();
-	FreeMem(record, sizeof(*record));
+	free_record(SysBase, record, sizeof(*record));
 }
 
 /**
@@ -262,8 +262,8 @@ static void line_remove_server(struct InterruptBase *base, struct InterruptContr
  * Return: INTERR_OK, INTERR_BAD_ARGUMENT, INTERR_BAD_NUMBER, or INTERR_NOT_FOUND for a server
  * that is not on the line.
  */
-LONG LibRemInterruptServer(ULONG number asm("d0"), struct Interrupt *server asm("a1"),
-						   struct InterruptBase *base asm("a6"))
+LONG LibRemInterruptServer(ULONG number INT_REG("d0"), struct Interrupt *server INT_REG("a1"),
+						   struct InterruptBase *base INT_REG("a6"))
 {
 	struct ExecBase *SysBase = base->sysBase;
 

@@ -93,8 +93,8 @@ static LONG messages_take(struct InterruptController *controller, ULONG count, U
  * and no module does; INTERR_UNSUPPORTED for a controller without messages; INTERR_NO_MESSAGES
  * when it has fewer free; INTERR_BAD_NUMBER if it answered a line it does not have.
  */
-LONG LibAllocInterruptMessages(APTR key asm("a0"), ULONG count asm("d0"), ULONG flags asm("d1"),
-							   struct InterruptMessage *messages asm("a1"), struct InterruptBase *base asm("a6"))
+LONG LibAllocInterruptMessages(APTR key INT_REG("a0"), ULONG count INT_REG("d0"), ULONG flags INT_REG("d1"),
+							   struct InterruptMessage *messages INT_REG("a1"), struct InterruptBase *base INT_REG("a6"))
 {
 	struct ExecBase *SysBase = base->sysBase;
 
@@ -154,8 +154,8 @@ static LONG messages_idle(const struct InterruptController *controller, const st
  * the first message's controller; INTERR_UNSUPPORTED for a controller without messages;
  * INTERR_BUSY while one of the lines has a server.
  */
-LONG LibFreeInterruptMessages(CONST struct InterruptMessage *messages asm("a0"), ULONG count asm("d0"),
-							  struct InterruptBase *base asm("a6"))
+LONG LibFreeInterruptMessages(CONST struct InterruptMessage *messages INT_REG("a0"), ULONG count INT_REG("d0"),
+							  struct InterruptBase *base INT_REG("a6"))
 {
 	struct ExecBase *SysBase = base->sysBase;
 
