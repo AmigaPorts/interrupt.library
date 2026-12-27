@@ -1,0 +1,4 @@
+[submodule "cmake/CMakeAmigaCommon"]
+	path = cmake/CMakeAmigaCommon
+	url = https://github.com/AmigaPorts/cmake-amiga-common-library.git
+	branch = sfdc/amigaos4

@@ -177,18 +177,19 @@ option of its licence. The register facts of the RP1 and the MIP are those of Li
 
 ### Using the SDK from another driver
 
-With CMakeAmigaCommon's `sfdc()` already available, a driver can build just the
-client headers from this checkout. The driver stack build stays separate.
+Initialize the CMakeAmigaCommon submodule with
+`git submodule update --init cmake/CMakeAmigaCommon`. A driver can then build
+the client headers directly from the SFD.
 
 ```cmake
-add_subdirectory("${interrupt_source}/sfd" interrupt-sdk)
+set(INTERRUPT_SDK_ONLY ON)
+add_subdirectory("${interrupt_source}" interrupt-sdk)
 target_link_libraries(my_driver PRIVATE interrupt)
 ```
 
-Both builds install the source SFD in `Developer/sfd`.
+The SDK and the full driver stack both install the source SFD in `Developer/sfd`.
 
-For AmigaOS 4, use [sfdc 1.15](https://github.com/AmigaPorts/sfdc/tree/08c2934459fc6dec6fc6db43f93c5b648f0797e5)
-and [CMakeAmigaCommon with OS4 support](https://github.com/AmigaPorts/cmake-amiga-common-library/tree/3ffdf1dc50372505dcdb3e6dcdb216dfc791301c).
+For AmigaOS 4, use [sfdc 1.15](https://github.com/AmigaPorts/sfdc/tree/08c2934459fc6dec6fc6db43f93c5b648f0797e5).
 With the OS4 toolchain the same target generates `interfaces/interrupt.h`,
 `inline4/interrupt.h` and `proto/interrupt.h`. The controller callbacks use the
 native PowerPC calling convention. This builds client headers only.
@@ -203,6 +204,7 @@ Use the AmigaDev PowerPC AmigaOS toolchain and put AmigaPorts sfdc 1.15
 on the build host's PATH. Earlier sfdc versions can fail on the tag calls.
 
 ```sh
+git submodule update --init cmake/CMakeAmigaCommon
 cmake -S . -B build-os4 -DPPC_CRT=custom -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE=/opt/ppc-amigaos/lib/ppc-amigaos.cmake
 cmake --build build-os4 --target interrupt.library.kmod

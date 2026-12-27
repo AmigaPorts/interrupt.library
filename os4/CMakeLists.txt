@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-# Native AmigaOS 4 build. The parent provides the devicetree SDK and sfdc().
-add_subdirectory(../sfd sdk)
+# Native AmigaOS 4 build. The parent provides the devicetree SDK and interrupt SDKs.
 add_executable(interrupt.library.kmod
     resident.c
     interface.c
