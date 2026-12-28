@@ -191,7 +191,7 @@ target_link_libraries(my_driver PRIVATE interrupt)
 Both builds install `Developer/sfd/interrupt.sfd`. On 68k the same target also
 generates `Developer/FD/interrupt_lib.fd`.
 
-For AmigaOS 4, use [sfdc 1.15](https://github.com/AmigaPorts/sfdc/tree/08c2934459fc6dec6fc6db43f93c5b648f0797e5).
+For AmigaOS 4, use [sfdc with named interface support](https://github.com/AmigaPorts/sfdc/tree/f81a6a728cae1e18a382a19785303bbe7b1cab00).
 With the OS4 toolchain the same target generates `interfaces/interrupt.h`,
 `inline4/interrupt.h` and `proto/interrupt.h`. The controller callbacks use the
 native PowerPC calling convention. This builds client headers only.
@@ -202,8 +202,9 @@ The OS4 module uses the same controller list, routing, server management,
 attributes and message allocator as the 68k core. The PowerPC layer supplies
 the Resident, Exec interface and native interrupt server calling convention.
 
-Use the AmigaDev PowerPC AmigaOS toolchain and put AmigaPorts sfdc 1.15
-on the build host's PATH. Earlier sfdc versions can fail on the tag calls.
+Use the AmigaDev PowerPC AmigaOS toolchain and put the linked sfdc revision
+on the build host's PATH. To select a specific copy in an existing build,
+pass `-DSFDC_EXECUTABLE=/path/to/sfdc` to CMake.
 
 ```sh
 git submodule update --init cmake/CMakeAmigaCommon
@@ -214,9 +215,11 @@ cmake --build build-os4 --target interrupt.library.kmod
 
 Load `devicetree.resource.kmod`, `interrupt.library.kmod`, `apic.intc.kmod`
 and then `pcie.library.kmod` in KickLayout. The APIC module registers the
-controllers and provides the old PC `main` interface. Use the named interface
-for the generated v2 SDK, including from C++ where the generated
-`CreateIFace` convenience function would request the legacy `main` interface.
+controllers and provides the legacy `main` v1 interface. The v2 SDK uses
+`interrupt` v2. With the linked sfdc revision, `InterruptIFace::CreateIFace(base)`
+selects it in C++. Older generated headers request `main` v1, which has a
+different method table. Regenerate those headers or use the explicit lookup
+below.
 
 ```c
 struct Library *base = IExec->OpenLibrary(INTERRUPTNAME, INTERRUPT_VERSION);
