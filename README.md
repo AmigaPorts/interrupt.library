@@ -139,6 +139,7 @@ own and may have its own calls, as `gic-400.intc` has the 21 of `gic400.library`
 From the root of the driver stack, with its container wrapper:
 
 ```sh
+git -C components/emu68-interrupt-library submodule update --init cmake/CMakeAmigaCommon
 ./scripts/docker-build.sh --target emu68-interrupt-library
 components/emu68-interrupt-library/tests/run.sh host
 ```
@@ -187,7 +188,8 @@ add_subdirectory("${interrupt_source}" interrupt-sdk)
 target_link_libraries(my_driver PRIVATE interrupt)
 ```
 
-The SDK and the full driver stack both install the source SFD in `Developer/sfd`.
+Both builds install `Developer/sfd/interrupt.sfd`. On 68k the same target also
+generates `Developer/FD/interrupt_lib.fd`.
 
 For AmigaOS 4, use [sfdc 1.15](https://github.com/AmigaPorts/sfdc/tree/08c2934459fc6dec6fc6db43f93c5b648f0797e5).
 With the OS4 toolchain the same target generates `interfaces/interrupt.h`,

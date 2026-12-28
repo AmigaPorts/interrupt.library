@@ -2,14 +2,22 @@
 cmake_minimum_required(VERSION 3.14.0)
 project(interrupt.library VERSION 2.1 LANGUAGES C)
 
-install(FILES sfd/interrupt.sfd DESTINATION Developer/sfd)
-
 option(INTERRUPT_SDK_ONLY "Generate the client SDK without building the interrupt modules" OFF)
+
+include(cmake/CMakeAmigaCommon/CMakeLists.txt)
+sfdc(sfd/interrupt.sfd FD)
+target_include_directories(interrupt INTERFACE
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:include>"
+)
+
+install(FILES sfd/interrupt.sfd DESTINATION Developer/sfd)
+install(DIRECTORY include/ "${CMAKE_CURRENT_BINARY_DIR}/include/" DESTINATION include)
+if(NOT AMIGAOS4)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/FD/interrupt_lib.fd" DESTINATION Developer/FD)
+endif()
+
 if(INTERRUPT_SDK_ONLY)
-    include(cmake/CMakeAmigaCommon/CMakeLists.txt)
-    sfdc(sfd/interrupt.sfd)
-    target_include_directories(interrupt INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
-    install(DIRECTORY include/ "${CMAKE_CURRENT_BINARY_DIR}/include/" DESTINATION include)
     return()
 endif()
 
@@ -28,15 +36,6 @@ endif()
 
 find_package(Emu68Common 3.0 CONFIG REQUIRED)
 
-# SFD -> clib/inline/pragmas/proto headers and the FD file
-set(INTERRUPT_GENERATED_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/include)
-set(INTERRUPT_GENERATED_FD_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/FD)
-emu68_sfd_headers(interrupt_sfd_headers ALL
-    OUTPUT_DIR ${INTERRUPT_GENERATED_INCLUDE_DIR}
-    FD_DIR ${INTERRUPT_GENERATED_FD_DIR}
-    SFD ${CMAKE_CURRENT_SOURCE_DIR}/sfd/interrupt.sfd
-)
-
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     set(CMAKE_INSTALL_PREFIX "${CMAKE_SOURCE_DIR}/install" CACHE PATH "Install path" FORCE)
 endif()
@@ -45,14 +44,9 @@ endif()
 set(INTERRUPT_WARNINGS -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow -Wmissing-prototypes
     -Wstrict-prototypes)
 
-add_library(interrupt_headers INTERFACE)
-target_include_directories(interrupt_headers
-    INTERFACE
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<BUILD_INTERFACE:${INTERRUPT_GENERATED_INCLUDE_DIR}>
-        $<INSTALL_INTERFACE:include>
-)
-add_dependencies(interrupt_headers interrupt_sfd_headers)
+# Keep the driver's existing build and installed target names.
+add_library(interrupt_headers ALIAS interrupt)
+set_target_properties(interrupt PROPERTIES EXPORT_NAME interrupt_headers)
 
 include(cmake/interrupt_module.cmake)
 
@@ -86,13 +80,9 @@ interrupt_module(gic400_forwarder gic400.library 2 0
     ASM forwarder/forwarder.c
     NO_COMMON)
 
-# Headers, FD file, Autodocs
-install(DIRECTORY include/ DESTINATION include)
-install(DIRECTORY ${INTERRUPT_GENERATED_INCLUDE_DIR}/ DESTINATION include)
-install(DIRECTORY ${INTERRUPT_GENERATED_FD_DIR}/ DESTINATION Developer/FD)
 install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Autodocs DESTINATION Developer)
 
-install(TARGETS interrupt_headers EXPORT InterruptLibraryTargets)
+install(TARGETS interrupt EXPORT InterruptLibraryTargets)
 install(EXPORT InterruptLibraryTargets
     NAMESPACE InterruptLibrary::
     FILE InterruptLibraryTargets.cmake
