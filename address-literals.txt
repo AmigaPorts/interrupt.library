@@ -1,0 +1,2 @@
+# SPDX-License-Identifier: MPL-2.0
+os4/include/interrupt/mmio.h 0xFFFE0000  PowerPC DBAT block address field mask (bits 17 through 31)

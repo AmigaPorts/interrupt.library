@@ -1,5 +1,6 @@
 # Build and install trees of a stand-alone build
 build/
+external/
 install/
 .vscode/
 

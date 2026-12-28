@@ -2,9 +2,16 @@
 cmake_minimum_required(VERSION 3.14.0)
 project(interrupt.library VERSION 2.1 LANGUAGES C)
 
+list(PREPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
+
 option(INTERRUPT_SDK_ONLY "Generate the client SDK without building the interrupt modules" OFF)
 
 include(cmake/CMakeAmigaCommon/CMakeLists.txt)
+
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+    set(CMAKE_INSTALL_PREFIX "${CMAKE_SOURCE_DIR}/install" CACHE PATH "Install path" FORCE)
+endif()
+
 sfdc(sfd/interrupt.sfd FD)
 target_include_directories(interrupt INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
@@ -24,107 +31,18 @@ if(AMIGAOS4)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/os4/include/" DESTINATION include)
 endif()
 
-if(INTERRUPT_SDK_ONLY)
-    return()
+if(NOT INTERRUPT_SDK_ONLY)
+    if(AMIGAOS4)
+        include(CPM-init)
+        if(NOT TARGET devicetree)
+            CPMGetPackage(devicetree.resource)
+        endif()
+        if(NOT emu68-common_SOURCE_DIR)
+            CPMGetPackage(emu68-common)
+        endif()
+
+        add_subdirectory(os4)
+    else()
+        include(interrupt_68k)
+    endif()
 endif()
-
-if(AMIGAOS4)
-    include(FetchContent)
-    FetchContent_Declare(devicetree
-        GIT_REPOSITORY https://github.com/AmigaPorts/devicetree.resource.git
-        GIT_TAG 84fe330ef7a975407008ab3652f08fd4e96e0786)
-    # Headers only, under the MPL-2.0 option.
-    FetchContent_Declare(emu68-common
-        GIT_REPOSITORY https://github.com/rondoval/emu68-common.git
-        GIT_TAG 6370f1722dca6f959e3e53c92541b5d620e463f1
-        SOURCE_SUBDIR include)
-    FetchContent_MakeAvailable(devicetree emu68-common)
-    add_subdirectory(os4)
-    return()
-endif()
-
-# interrupt.library and what belongs to it, for Emu68 to embed (AGENTS.md):
-#
-#   interrupt.library   the core: controllers, lines, servers. No hardware of its own
-#   gic-400.intc        the driver of the ARM GIC-400, with gic400.library's 21 calls
-#   rp1.intc            the interrupt lines of a Pi 5's RP1
-#   bcm2712-mip.intc    the message interrupts of a Pi 5's PCIe slot
-#   gic400.library      the old name, every call forwarded to gic-400.intc
-
-string(TIMESTAMP CURRENT_DATE "(%d.%m.%Y)")
-if(EMU68_BUILD_STAMP)   # local-build marker from the stack's build.sh; empty in releases
-    string(APPEND CURRENT_DATE " ${EMU68_BUILD_STAMP}")
-endif()
-
-find_package(Emu68Common 3.0 CONFIG REQUIRED)
-
-if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-    set(CMAKE_INSTALL_PREFIX "${CMAKE_SOURCE_DIR}/install" CACHE PATH "Install path" FORCE)
-endif()
-
-# CPU, FPU and frame-pointer flags come from the stack's toolchain file and are not repeated here.
-set(INTERRUPT_WARNINGS -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow -Wmissing-prototypes
-    -Wstrict-prototypes)
-
-# Keep the driver's existing build and installed target names.
-add_library(interrupt_headers ALIAS interrupt)
-set_target_properties(interrupt PROPERTIES EXPORT_NAME interrupt_headers)
-
-include(cmake/interrupt_module.cmake)
-
-# The test program first: the debug definitions below must not reach it, as nothing answers at
-# the debug port where it runs.
-add_subdirectory(tests)
-
-# Debug-output backend defines (EMU68_DEBUG_BACKEND, see emu68-common).
-emu68_debug_definitions()
-
-interrupt_module(interrupt_library interrupt.library ${PROJECT_VERSION_MAJOR} ${PROJECT_VERSION_MINOR}
-    SOURCES library/main.c library/controllers.c library/servers.c library/attrs.c library/resolve.c library/messages.c
-    ASM library/chain.c
-    SERVERS chain_run)
-
-interrupt_module(gic_intc gic-400.intc ${PROJECT_VERSION_MAJOR} ${PROJECT_VERSION_MINOR}
-    SOURCES gic/gic_main.c gic/gic_controller.c gic/gic_hw.c gic/gic_legacy.c
-    ASM gic/gic_dispatch.c
-    SERVERS gic_dispatch)
-
-interrupt_module(rp1_intc rp1.intc ${PROJECT_VERSION_MAJOR} ${PROJECT_VERSION_MINOR}
-    SOURCES rp1/rp1_main.c rp1/rp1_controller.c
-    ASM rp1/rp1_glue.c
-    SERVERS rp1_level_run)
-
-interrupt_module(mip_intc bcm2712-mip.intc ${PROJECT_VERSION_MAJOR} ${PROJECT_VERSION_MINOR}
-    SOURCES mip/mip_main.c mip/mip_controller.c)
-
-# The forwarder keeps gic400.library's name and continues its versions: 1.x drove the GIC itself.
-interrupt_module(gic400_forwarder gic400.library 2 0
-    ASM forwarder/forwarder.c
-    NO_COMMON)
-
-install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Autodocs DESTINATION Developer)
-
-install(TARGETS interrupt EXPORT InterruptLibraryTargets)
-install(EXPORT InterruptLibraryTargets
-    NAMESPACE InterruptLibrary::
-    FILE InterruptLibraryTargets.cmake
-    DESTINATION lib/cmake/InterruptLibrary
-)
-
-include(CMakePackageConfigHelpers)
-configure_package_config_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/cmake/InterruptLibraryConfig.cmake.in
-    ${CMAKE_CURRENT_BINARY_DIR}/InterruptLibraryConfig.cmake
-    INSTALL_DESTINATION lib/cmake/InterruptLibrary
-)
-write_basic_package_version_file(
-    ${CMAKE_CURRENT_BINARY_DIR}/InterruptLibraryConfigVersion.cmake
-    VERSION ${PROJECT_VERSION}
-    COMPATIBILITY SameMajorVersion
-)
-install(
-    FILES
-        ${CMAKE_CURRENT_BINARY_DIR}/InterruptLibraryConfig.cmake
-        ${CMAKE_CURRENT_BINARY_DIR}/InterruptLibraryConfigVersion.cmake
-    DESTINATION lib/cmake/InterruptLibrary
-)
