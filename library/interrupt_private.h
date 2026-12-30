@@ -46,7 +46,9 @@
 
 /* Above every driver that opens an interrupt library when it starts: Emu68's SD driver is at 20.
  * gic400.library 1.x had this priority */
+#ifndef LIBRARY_PRIORITY
 #define LIBRARY_PRIORITY 126
+#endif
 
 #define MODULE_SUFFIX ".intc" /* a controller's module: <name>.intc */
 #define MODULE_NAME_MAX 64u	  /* room for a module's name */
