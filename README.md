@@ -172,7 +172,6 @@ second copy in a Kickstart is of no use.
 From the root of the driver stack, with its container wrapper:
 
 ```sh
-git -C components/emu68-interrupt-library submodule update --init cmake/CMakeAmigaCommon
 ./scripts/docker-build.sh --target emu68-interrupt-library
 components/emu68-interrupt-library/tests/run.sh host
 ```
@@ -212,9 +211,8 @@ option of its licence. The register facts of the RP1 and the MIP are those of Li
 
 ### Using the SDK from another driver
 
-Initialize the CMakeAmigaCommon submodule with
-`git submodule update --init cmake/CMakeAmigaCommon`. A driver can then build
-the client headers directly from the SFD.
+A driver can build the client headers directly from the SFD, without the rest of the stack. It needs
+only `sfdc` in the path.
 
 ```cmake
 set(INTERRUPT_SDK_ONLY ON)

@@ -4,7 +4,7 @@ project(interrupt.library VERSION 2.1 LANGUAGES C)
 
 option(INTERRUPT_SDK_ONLY "Generate the client SDK without building the interrupt modules" OFF)
 
-include(cmake/CMakeAmigaCommon/CMakeLists.txt)
+include(cmake/sfdc.cmake)
 sfdc(sfd/interrupt.sfd FD)
 target_include_directories(interrupt INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
