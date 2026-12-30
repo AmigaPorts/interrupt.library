@@ -144,6 +144,8 @@ interrupt.library/SetInterruptAttrsA
 	2.1   The calls are at their final offsets, from -30.
 	      AllocInterruptMessages() and FreeInterruptMessages().
 	      bcm2712-mip.intc, the first module that takes messages.
+	2.2   The calls are those of 2.1. The controller callbacks in
+	      libraries/interrupt.h have a form for AmigaOS 4.
 
 interrupt.library/AddInterruptController interrupt.library/AddInterruptController
 

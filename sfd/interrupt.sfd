@@ -1,4 +1,4 @@
-==id $Id: interrupt.sfd 2.1 $
+==id $Id: interrupt.sfd 2.2 $
 * "interrupt.library"
 ==base _InterruptBase
 ==basetype struct Library *

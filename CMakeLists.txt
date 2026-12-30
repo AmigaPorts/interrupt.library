@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 cmake_minimum_required(VERSION 3.14.0)
-project(interrupt.library VERSION 2.1 LANGUAGES C)
+project(interrupt.library VERSION 2.2 LANGUAGES C)
 
 option(INTERRUPT_SDK_ONLY "Generate the client SDK without building the interrupt modules" OFF)
 
