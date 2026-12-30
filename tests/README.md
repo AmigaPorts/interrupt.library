@@ -17,7 +17,7 @@ give `--build-dir=` and `--install-dir=`.
 
 | Part | What it covers |
 |---|---|
-| `logic/test_resolve.py` | `ResolveInterrupt()` for every device of emu68-common's `devices.py` on `cm4`, `cm4-guest`, `pi5-guest`, today's `pi5` and `pi3`; specifiers that are refused; where the modules look for their registers; two RP1s; modules loaded only when asked for |
+| `logic/test_resolve.py` | `ResolveInterrupt()` for every device of emu68-common's `devices.py` on `cm4-guest`, `pi5-guest` and `pi3`, and the refusal on `cm4` and `pi5`, the trees of an older Emu68; specifiers that are refused; where the modules look for their registers; two RP1s; modules loaded only when asked for |
 | `logic/test_pi3.py` | a Pi 3, which has no GIC and no RP1, on `pi3` and `pi3-guest`: `gic-400.intc` and `gic400.library` do not open, take no register address, hook into no interrupt and give their memory back; `interrupt.library` and `rp1.intc` open and change nothing |
 | `logic/test_gic.py` | a GIC line with one server and with several; the dispatcher's pass over lines that ring; the attributes; the storm guard; what keeps the module from starting, a second copy of itself included |
 | `logic/test_rp1.py` | every write to an RP1 line's register, in order, for edge and level lines, on a line as Emu68 leaves it and on an untouched one; who is called at the GIC; the acknowledge; a second RP1; lines whose messages nobody takes; an RP1 that could not be registered, at the module's next open |

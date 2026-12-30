@@ -9,7 +9,6 @@
 
 #include <exec/types.h>
 
-struct clock;
 struct ExecBase;
 struct Interrupt;
 struct Library;
@@ -40,7 +39,7 @@ APTR model_map_gic(ULONG index, APTR address);
 APTR model_map_rp1(APTR address);
 APTR model_map_mip(APTR address);
 void model_write32(ULONG value, volatile void *address);
-BOOL model_clock(struct clock *clock);
+APTR model_map_timer(void);
 void model_reset(void);
 void model_clock_set(BOOL present, ULONG now);
 ULONG model_gic_address(ULONG index);

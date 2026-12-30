@@ -22,7 +22,7 @@
  *     second=<library>            a second copy of a module that runs starts, as from a second resident tag
  *     open=<path>, alias=<name>, find=<compatible>, phandle=<number>
  *                                 choose a node, as emu68-common's devices.py names the devices
- *     resolve=<index>             the node's interrupt: DT_ResolveInterrupt(), then ResolveInterrupt()
+ *     resolve=<index>             the node's interrupt: CDT_GetInterrupt(), then ResolveInterrupt()
  *     specifier=<cell>,...        ResolveInterrupt() with the node as the controller
  *     server=<id>,<priority>,<claims>
  *                                 set up one of the program's servers
@@ -523,13 +523,11 @@ static BOOL step_open(void *context, const char *prefix, const char *operands)
 static BOOL step_alias(void *context, const char *prefix, const char *operands)
 {
 	struct Program *program = context;
-	struct Library *DeviceTreeBase = program->DeviceTreeBase;
 
 	(void)prefix;
-	if (operands == NULL || DeviceTreeBase == NULL)
+	if (operands == NULL || program->DeviceTreeBase == NULL)
 		return FALSE;
-	CONST_STRPTR path = DT_GetAlias(DeviceTreeBase, (CONST_STRPTR)operands);
-	program->key = path != NULL ? DT_OpenKey(path) : NULL;
+	program->key = CDT_FindKeyByAlias(program->DeviceTreeBase, (CONST_STRPTR)operands);
 	return TRUE;
 }
 
@@ -548,7 +546,7 @@ static BOOL step_find(void *context, const char *prefix, const char *operands)
 	(void)prefix;
 	if (operands == NULL || program->DeviceTreeBase == NULL)
 		return FALSE;
-	program->key = DT_FindCompatible(program->DeviceTreeBase, NULL, (CONST_STRPTR)operands, DT_STATUS_OKAY);
+	program->key = CDT_FindKeyByCompatible(program->DeviceTreeBase, NULL, (CONST_STRPTR)operands, DT_STATUS_OKAY);
 	return TRUE;
 }
 
@@ -563,13 +561,12 @@ static BOOL step_find(void *context, const char *prefix, const char *operands)
 static BOOL step_phandle(void *context, const char *prefix, const char *operands)
 {
 	struct Program *program = context;
-	struct Library *DeviceTreeBase = program->DeviceTreeBase;
 	ULONG phandle;
 
 	(void)prefix;
-	if (!logic_numbers(operands, &phandle, 1) || DeviceTreeBase == NULL)
+	if (!logic_numbers(operands, &phandle, 1) || program->DeviceTreeBase == NULL)
 		return FALSE;
-	program->key = DT_FindByPHandle(DeviceTreeBase, DT_OpenKey((CONST_STRPTR) "/"), phandle);
+	program->key = CDT_FindKeyByPHandle(program->DeviceTreeBase, phandle);
 	return TRUE;
 }
 
@@ -606,7 +603,7 @@ static BOOL step_resolve(void *context, const char *prefix, const char *operands
 	if (!logic_numbers(operands, &index, 1) || InterruptBase == NULL)
 		return FALSE;
 
-	BOOL found = DT_ResolveInterrupt(DeviceTreeBase, program->key, index, &interrupt);
+	BOOL found = CDT_GetInterrupt(DeviceTreeBase, program->key, index, &interrupt);
 	logic_print_flag(prefix, ".found", found);
 	if (!found)
 		return TRUE;

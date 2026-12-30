@@ -13,7 +13,7 @@ from conftest import (BAD_ARGUMENT, BAD_NUMBER, DEVTREE, EDGE, FIRST_FREE_NUMBER
 
 pytestmark = pytest.mark.logic
 
-GIC_TREES = ("cm4", "cm4-guest", "pi5-guest")
+GIC_TREES = ("cm4-guest", "pi5-guest")
 RP1_TYPE_EDGE, RP1_TYPE_LEVEL = 1, 4
 RP1_USB0 = "open=/axi/pcie@1000120000/rp1/usb@200000"
 SECOND_RP1 = "/axi/pcie@1000140000/rp1"
@@ -54,9 +54,9 @@ def test_an_interrupt_at_the_rp1_is_a_line_of_the_rp1(run, tree, unit):
          for line in unit.lines]
 
 
-@pytest.mark.parametrize("tree, unit", [*at_gic("pi5"), *at_rp1("pi5")])
-def test_todays_pi5_tree_leads_to_no_registers_so_nobody_takes_its_interrupts(run, tree, unit):
-    """Neither module starts on a tree without 68k addresses: the beta's own gic400.library stays in charge."""
+@pytest.mark.parametrize("tree, unit", [*at_gic("cm4"), *at_gic("pi5"), *at_rp1("pi5")])
+def test_on_an_older_emu68s_tree_nobody_takes_the_interrupts(run, tree, unit):
+    """No module starts on a tree without 68k addresses. They are part of Emu68, so this tells of a wrong mix."""
     steps = run(tree, unit.find, "resolve=0", "map")
     assert (steps[1]["found"], result(steps[1])) == ("yes", NO_CONTROLLER)
     assert int(steps[2]["rp1s"]) == 0
@@ -92,7 +92,7 @@ def test_no_node_is_a_bad_argument(run):
     assert result(run("cm4-guest", "open=/no/such/node", "specifier=0,176,4")[1]) == BAD_ARGUMENT
 
 
-@pytest.mark.parametrize("tree", ["cm4", "cm4-guest", "pi5-guest"])
+@pytest.mark.parametrize("tree", GIC_TREES)
 def test_the_gics_registers_are_where_the_tree_has_them(run, tree):
     gic = next(unit for unit in DEVICES[tree] if unit.name == "gic")
     step = run(tree, "phandle=1", "specifier=1,9,4", "map")[2]

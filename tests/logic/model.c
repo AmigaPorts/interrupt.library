@@ -19,7 +19,6 @@
 #include <exec/types.h>
 
 #include <byteorder.h>
-#include <timing.h>
 
 #include <emu68test/logic.h>
 
@@ -52,7 +51,7 @@ static ULONG rp1Address[MODEL_RP1S]; /* and for each RP1's block */
 static ULONG rp1Count;
 static ULONG mipAddress[MODEL_MIPS]; /* and for each MIP block */
 static ULONG mipCount;
-static __le32 clockCount;			 /* the clock's counter, in us */
+static __le32 systemTimer[2];		 /* the system timer: a control word, then its counter, in us */
 static BOOL clockPresent = TRUE;
 static ULONG queue[MODEL_QUEUE + 1]; /* the lines of this pass, then MODEL_NO_LINE */
 static ULONG queueNext;				 /* the next of them to appear */
@@ -279,20 +278,17 @@ void model_write32(ULONG value, volatile void *address)
 void model_clock_set(BOOL present, ULONG now)
 {
 	clockPresent = present;
-	clockCount = le32(now);
+	systemTimer[1] = le32(now);
 }
 
 /**
- * model_clock() - Give a module the model's clock, in place of the tree's.
- * @clock: receives it.
+ * model_map_timer() - Give the registers of the system timer.
  *
- * Return: whether there is one.
+ * Return: the registers, or NULL when the tree is to have no timer.
  */
-BOOL model_clock(struct clock *clock)
+APTR model_map_timer(void)
 {
-	clock->count = &clockCount;
-	clock->scale = 0;
-	return clockPresent;
+	return clockPresent ? systemTimer : NULL;
 }
 
 /**
