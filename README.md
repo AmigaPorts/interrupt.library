@@ -172,6 +172,7 @@ second copy in a Kickstart is of no use.
 From the root of the driver stack, with its container wrapper:
 
 ```sh
+git -C components/emu68-interrupt-library submodule update --init cmake/CMakeAmigaCommon
 ./scripts/docker-build.sh --target emu68-interrupt-library
 components/emu68-interrupt-library/tests/run.sh host
 ```
@@ -208,3 +209,23 @@ MPL-2.0. `gic-400.intc` is built from the sources of
 [emu68-gic400-library](https://github.com/rondoval/emu68-gic400-library), under the MPL-2.0
 option of its licence. The register facts of the RP1 and the MIP are those of Linux's
 `drivers/mfd/rp1.c` and `drivers/irqchip/irq-bcm2712-mip.c`; no code was taken from either.
+
+### Using the SDK from another driver
+
+Initialize the CMakeAmigaCommon submodule with
+`git submodule update --init cmake/CMakeAmigaCommon`. A driver can then build
+the client headers directly from the SFD.
+
+```cmake
+set(INTERRUPT_SDK_ONLY ON)
+add_subdirectory("${interrupt_source}" interrupt-sdk)
+target_link_libraries(my_driver PRIVATE interrupt)
+```
+
+Both builds install `Developer/sfd/interrupt.sfd`. On 68k the same target also
+generates `Developer/FD/interrupt_lib.fd`.
+
+For AmigaOS 4, use [sfdc 1.15](https://github.com/AmigaPorts/sfdc/tree/08c2934459fc6dec6fc6db43f93c5b648f0797e5).
+With the OS4 toolchain the same target generates `interfaces/interrupt.h`,
+`inline4/interrupt.h` and `proto/interrupt.h`. The controller callbacks use the
+native PowerPC calling convention. This builds client headers only.

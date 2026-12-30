@@ -2,6 +2,25 @@
 cmake_minimum_required(VERSION 3.14.0)
 project(interrupt.library VERSION 2.1 LANGUAGES C)
 
+option(INTERRUPT_SDK_ONLY "Generate the client SDK without building the interrupt modules" OFF)
+
+include(cmake/CMakeAmigaCommon/CMakeLists.txt)
+sfdc(sfd/interrupt.sfd FD)
+target_include_directories(interrupt INTERFACE
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:include>"
+)
+
+install(FILES sfd/interrupt.sfd DESTINATION Developer/sfd)
+install(DIRECTORY include/ "${CMAKE_CURRENT_BINARY_DIR}/include/" DESTINATION include)
+if(NOT AMIGAOS4)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/FD/interrupt_lib.fd" DESTINATION Developer/FD)
+endif()
+
+if(INTERRUPT_SDK_ONLY)
+    return()
+endif()
+
 # interrupt.library and what belongs to it, for Emu68 to embed (AGENTS.md):
 #
 #   interrupt.library   the core: controllers, lines, servers. No hardware of its own
@@ -17,15 +36,6 @@ endif()
 
 find_package(Emu68Common 3.0 CONFIG REQUIRED)
 
-# SFD -> clib/inline/pragmas/proto headers and the FD file
-set(INTERRUPT_GENERATED_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/include)
-set(INTERRUPT_GENERATED_FD_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/FD)
-emu68_sfd_headers(interrupt_sfd_headers ALL
-    OUTPUT_DIR ${INTERRUPT_GENERATED_INCLUDE_DIR}
-    FD_DIR ${INTERRUPT_GENERATED_FD_DIR}
-    SFD ${CMAKE_CURRENT_SOURCE_DIR}/sfd/interrupt.sfd
-)
-
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     set(CMAKE_INSTALL_PREFIX "${CMAKE_SOURCE_DIR}/install" CACHE PATH "Install path" FORCE)
 endif()
@@ -34,49 +44,11 @@ endif()
 set(INTERRUPT_WARNINGS -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow -Wmissing-prototypes
     -Wstrict-prototypes)
 
-add_library(interrupt_headers INTERFACE)
-target_include_directories(interrupt_headers
-    INTERFACE
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<BUILD_INTERFACE:${INTERRUPT_GENERATED_INCLUDE_DIR}>
-        $<INSTALL_INTERFACE:include>
-)
-add_dependencies(interrupt_headers interrupt_sfd_headers)
+# Keep the driver's existing build and installed target names.
+add_library(interrupt_headers ALIAS interrupt)
+set_target_properties(interrupt PROPERTIES EXPORT_NAME interrupt_headers)
 
-# interrupt_module(<target> <file name> <major> <minor> SOURCES <file>... [ASM <file>...]
-#                  [SERVERS <name>...] [NO_COMMON])
-# One of the five modules. ASM names the sources whose payload is file-scope asm(), which stay
-# real objects under LTO; SERVERS the interrupt servers in them, whose Z flag the build checks.
-function(interrupt_module target file major minor)
-    cmake_parse_arguments(ARG "NO_COMMON" "" "SOURCES;ASM;SERVERS" ${ARGN})
-    add_executable(${target} ${ARG_SOURCES} ${ARG_ASM})
-    target_compile_definitions(${target} PRIVATE
-        LIBRARY_NAME="${file}"
-        LIBRARY_IDSTRING="$VER: ${file} ${major}.${minor} ${CURRENT_DATE}"
-        LIBRARY_VERSION=${major}
-        LIBRARY_REVISION=${minor}
-    )
-    # On the target, not the directory: the test program under tests/ is a hosted one
-    target_compile_options(${target} PRIVATE -O3 -ffreestanding ${INTERRUPT_WARNINGS})
-    target_link_options(${target} PRIVATE -nostdlib -nostartfiles -Wall -Wextra -s)
-    target_link_libraries(${target} PRIVATE interrupt_headers)
-    if(NOT ARG_NO_COMMON)
-        target_link_libraries(${target} PRIVATE Emu68Common::common)
-    endif()
-    get_filename_component(name ${file} NAME_WE)
-    get_filename_component(suffix ${file} EXT)
-    set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name} SUFFIX ${suffix})
-    # Entry at offset 0, the resident tag, no writable data: these go into Emu68's ROM
-    emu68_module_layout(${target})
-    emu68_enable_lto(${target})
-    if(ARG_ASM)
-        emu68_lto_keep_real_objects(${target} ${ARG_ASM})
-    endif()
-    if(ARG_SERVERS)
-        emu68_isr_z_check(${target} SERVERS ${ARG_SERVERS})
-    endif()
-    install(TARGETS ${target} RUNTIME DESTINATION Emu68/interrupt)
-endfunction()
+include(cmake/interrupt_module.cmake)
 
 # The test program first: the debug definitions below must not reach it, as nothing answers at
 # the debug port where it runs.
@@ -108,13 +80,9 @@ interrupt_module(gic400_forwarder gic400.library 2 0
     ASM forwarder/forwarder.c
     NO_COMMON)
 
-# Headers, FD file, Autodocs
-install(DIRECTORY include/ DESTINATION include)
-install(DIRECTORY ${INTERRUPT_GENERATED_INCLUDE_DIR}/ DESTINATION include)
-install(DIRECTORY ${INTERRUPT_GENERATED_FD_DIR}/ DESTINATION Developer/FD)
 install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Autodocs DESTINATION Developer)
 
-install(TARGETS interrupt_headers EXPORT InterruptLibraryTargets)
+install(TARGETS interrupt EXPORT InterruptLibraryTargets)
 install(EXPORT InterruptLibraryTargets
     NAMESPACE InterruptLibrary::
     FILE InterruptLibraryTargets.cmake
