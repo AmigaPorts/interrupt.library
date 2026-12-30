@@ -28,7 +28,7 @@
 #include <libraries/interrupt.h>
 
 #include <types.h>
-#include <timing.h>
+#include <byteorder.h>
 
 /* These come from CMake */
 #if !defined(LIBRARY_NAME) || !defined(LIBRARY_IDSTRING) || !defined(LIBRARY_VERSION) || !defined(LIBRARY_REVISION)
@@ -125,7 +125,7 @@ struct GICInfo
 /* What the storm guard keeps for a line */
 struct GicStorm
 {
-	u32 start; /* get_time() at the first unclaimed ring of the window */
+	u32 start; /* the time in us of the first unclaimed ring of the window */
 	u32 count; /* unclaimed rings since; 0 when no window is open */
 };
 
@@ -149,8 +149,7 @@ struct GicBase
 
 	UBYTE *guard;						   /* a line's GIC_GUARD_ bits. Written under Disable() and by the dispatcher */
 	struct GicStorm *storms;			   /* a line's storm window. Written by the dispatcher */
-	struct clock clock;					   /* for the storm guard */
-	BOOL haveClock;						   /* FALSE: the tree names no clock, and no line is guarded */
+	const volatile __le32 *time;		   /* a counter in us, for the storm guard. NULL: no line is guarded */
 
 	struct Interrupt dispatcher;		   /* the server on INTB_EXTER */
 	struct InterruptController controller; /* what interrupt.library gets */

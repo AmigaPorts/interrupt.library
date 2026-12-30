@@ -10,6 +10,7 @@
 #include "interrupt_private.h"
 
 #include <debug.h>
+#include <devtree.h>
 
 #ifdef __INTELLISENSE__
 #include <clib/devicetree_protos.h>
@@ -96,24 +97,13 @@ static struct InterruptController *module_load(struct InterruptBase *base, APTR 
 	if (DeviceTreeBase == NULL)
 		return NULL;
 
-	APTR property = DT_FindProperty(key, (CONST_STRPTR) "compatible");
-	const char *names = property != NULL ? (const char *)DT_GetPropValue(property) : NULL;
-	ULONG bytes = names != NULL ? DT_GetPropLen(property) : 0;
-
-	/* The strings follow each other, each with its NUL */
-	for (ULONG start = 0; start < bytes;)
+	CONST_STRPTR compatible;
+	for (ULONG index = 0; (compatible = CDT_GetCompatible(DeviceTreeBase, key, index)) != NULL; index++)
 	{
-		ULONG end = start;
+		struct InterruptController *controller = module_try(base, key, (const char *)compatible);
 
-		while (end < bytes && names[end] != '\0')
-			end++;
-		if (end == bytes)
-			break; /* no NUL: not a string */
-
-		struct InterruptController *controller = module_try(base, key, names + start);
 		if (controller != NULL)
 			return controller;
-		start = end + 1;
 	}
 
 	const char *name = (const char *)DT_GetKeyName(key);
@@ -145,8 +135,8 @@ struct InterruptController *controller_find(struct InterruptBase *base, APTR key
  * @route: receives the line's number and INTF_ flags (A2).
  * @base: library base (A6).
  *
- * From a task. The three arguments are what devicetree.resource's DT_GetKeyInterrupt() or
- * emu68-common's DT_ResolveInterrupt() answer. Nothing is changed: the line is as it was.
+ * From a task. The three arguments are what devicetree.resource's DT_GetInterrupt() or
+ * emu68-common's CDT_GetInterrupt() answer. Nothing is changed: the line is as it was.
  *
  * Return: INTERR_OK; INTERR_BAD_ARGUMENT; INTERR_NO_CONTROLLER when nobody registered a
  * controller for the node and no module does; INTERR_DEVTREE for a specifier the controller

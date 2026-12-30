@@ -87,7 +87,9 @@ components/emu68-interrupt-library/tests/run.sh host
 - **The RP1 is shared with Emu68 too.** Write a line's register only through its set and clear
   copies; never the root port, the MSI-X table, MIP or another line. The tests fail on a write
   to a whole register.
-- **Device tree only through emu68-common's public calls** (`devtree.h`). Never edit
-  devicetree.resource or mailbox.resource.
+- **Device tree only through public calls:** nodes, addresses and interrupts from
+  `devicetree.resource` 2.0 (`resources/devicetree.h`), as each module is part of the Emu68 whose
+  tree it reads and needs no legacy mode; single properties also with emu68-common's `devtree.h`.
+  Never edit devicetree.resource or mailbox.resource.
 - **Linux is a source of facts, not of code** (`drivers/mfd/rp1.c`, `irq-bcm2712-mip.c`).
 - 68020 and up: no CPU flags here, they come from the stack's toolchain file.

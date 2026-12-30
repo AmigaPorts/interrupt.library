@@ -33,6 +33,8 @@
 #include <devtree.h>
 #include <iomem.h>
 
+#include <resources/devicetree.h>
+
 #ifdef __INTELLISENSE__
 #include <clib/interrupt_protos.h>
 #else
@@ -49,6 +51,8 @@ static const char compatibleName[] = "brcm,bcm2712-mip";
 
 #define MIP_REG_ENTRY_REGISTERS 0u /* the entry of "reg" with the registers */
 #define MIP_REG_ENTRY_ADDRESS 1u   /* the one with the address for the devices */
+
+#define DEVICETREE_CALLS_VERSION 2 /* devicetree.resource has the calls used here from this version on */
 
 /* The Devicetree Specification's defaults for a bus that does not state them */
 #define DT_DEFAULT_ADDRESS_CELLS 2u
@@ -441,8 +445,8 @@ static const struct InterruptControllerOps mipOps = {
 static BOOL mip_find_address(APTR DeviceTreeBase, APTR node, struct MipController *mip)
 {
 	APTR bus = DT_GetParent(node);
-	ULONG addressCells = DT_GetPropertyValueULONG(DeviceTreeBase, bus, "#address-cells", DT_DEFAULT_ADDRESS_CELLS);
-	ULONG sizeCells = DT_GetPropertyValueULONG(DeviceTreeBase, bus, "#size-cells", DT_DEFAULT_SIZE_CELLS);
+	ULONG addressCells = DT_GetPropULONG(bus, (CONST_STRPTR) "#address-cells", DT_DEFAULT_ADDRESS_CELLS);
+	ULONG sizeCells = DT_GetPropULONG(bus, (CONST_STRPTR) "#size-cells", DT_DEFAULT_SIZE_CELLS);
 	ULONG entryCells = addressCells + sizeCells; /* an entry of "reg" is <address size> */
 	APTR reg = DT_FindProperty(node, (CONST_STRPTR) "reg");
 
@@ -450,7 +454,7 @@ static BOOL mip_find_address(APTR DeviceTreeBase, APTR node, struct MipControlle
 		return FALSE;
 
 	const __be32 *cells = (const __be32 *)DT_GetPropValue(reg);
-	u64 address = DT_GetNumber(cells + MIP_REG_ENTRY_ADDRESS * entryCells, addressCells);
+	u64 address = CDT_ReadCells(cells + MIP_REG_ENTRY_ADDRESS * entryCells, addressCells);
 
 	mip->addressHigh = u64_hi32(address);
 	mip->addressLow = u64_lo32(address);
@@ -475,7 +479,6 @@ static BOOL mip_set_line_count(struct MipController *mip, ULONG messageCount)
 /**
  * mip_find_parent() - Read where a MIP's messages end, and how many it takes.
  * @DeviceTreeBase: devicetree.resource.
- * @root: the tree's root.
  * @node: the MIP's node.
  * @mip: receives the parent controller, the specifier of value 0 there, the count of lines and
  *       the value of line 0.
@@ -485,42 +488,33 @@ static BOOL mip_set_line_count(struct MipController *mip, ULONG messageCount)
  *
  * Return: FALSE when the tree does not say, or names more messages than a MIP has.
  */
-static BOOL mip_find_parent(APTR DeviceTreeBase, APTR root, APTR node, struct MipController *mip)
+static BOOL mip_find_parent(APTR DeviceTreeBase, APTR node, struct MipController *mip)
 {
+	/* The property may have several ranges. Only the first is used. It names the controller the messages
+	 * end at, on a Pi 5 the GIC, and the specifier of value 0 there */
+	struct DTReference parent;
 	APTR msiRanges = DT_FindProperty(node, (CONST_STRPTR) "msi-ranges");
-
-	/* The controller and the count are there in any case; how long the specifier between them
-	 * is, only the controller's node tells */
-	if (msiRanges == NULL || DT_GetPropLen(msiRanges) < 2 * CELL_BYTES)
+	if (DT_GetReference(node, (CONST_STRPTR) "msi-ranges", (CONST_STRPTR) "#interrupt-cells", 0, &parent) != DTERR_OK ||
+		parent.cells == 0 || parent.cells > MIP_PARENT_CELLS_MAX)
 		return FALSE;
 
-	/* The property may have several ranges. Only the first is used */
-	const ULONG *firstRange = (const ULONG *)DT_GetPropValue(msiRanges);
-
-	/* The interrupt parent: the controller the messages end at, on a Pi 5 the GIC. Not the
-	 * parent of a node in the tree */
-	APTR parentNode = DT_FindByPHandle(DeviceTreeBase, root, firstRange[0]);
-	ULONG cellCount = DT_GetPropertyValueULONG(DeviceTreeBase, parentNode, "#interrupt-cells", 0);
-
-	/* Now the length is known: the controller, cellCount cells of specifier, the count */
-	if (parentNode == NULL || cellCount == 0 || cellCount > MIP_PARENT_CELLS_MAX ||
-		DT_GetPropLen(msiRanges) < (cellCount + 2) * CELL_BYTES)
+	/* The controller, the specifier, and one cell more: the count */
+	if (DT_GetPropLen(msiRanges) < (parent.cells + 2) * CELL_BYTES)
 		return FALSE;
 
-	mip->parentKey = parentNode;
-	mip->parentCellCount = cellCount;
+	mip->parentKey = parent.key;
+	mip->parentCellCount = parent.cells;
 
 	/* The cell to add a message's value to, for the specifier of that message */
-	mip->parentLineCell = cellCount == GIC_CELLS ? GIC_CELL_NUMBER : 0;
+	mip->parentLineCell = parent.cells == GIC_CELLS ? GIC_CELL_NUMBER : 0;
 
-	/* The specifier starts at firstRange[1], as firstRange[0] is the reference to the controller */
-	for (ULONG cell = 0; cell < cellCount; cell++)
-		mip->parentSpecifier[cell] = firstRange[1 + cell];
+	for (ULONG cell = 0; cell < parent.cells; cell++)
+		mip->parentSpecifier[cell] = parent.args[cell];
 
-	mip->firstValue = DT_GetPropertyValueULONG(DeviceTreeBase, node, "brcm,msi-offset", 0);
+	mip->firstValue = DT_GetPropULONG(node, (CONST_STRPTR) "brcm,msi-offset", 0);
 
 	/* The count is the cell behind the specifier */
-	return mip_set_line_count(mip, firstRange[1 + cellCount]);
+	return mip_set_line_count(mip, parent.args[parent.cells]);
 }
 
 /**
@@ -549,10 +543,9 @@ static void mip_setup(UBYTE *registers)
  * mip_register() - Register one MIP.
  * @base: module base.
  * @DeviceTreeBase: devicetree.resource.
- * @root: the tree's root.
  * @node: the MIP's node.
  */
-static void mip_register(struct MipBase *base, APTR DeviceTreeBase, APTR root, APTR node)
+static void mip_register(struct MipBase *base, APTR DeviceTreeBase, APTR node)
 {
 	struct ExecBase *SysBase = base->sysBase;
 	struct Library *InterruptBase = base->interruptBase;
@@ -563,10 +556,10 @@ static void mip_register(struct MipBase *base, APTR DeviceTreeBase, APTR root, A
 
 	mip->base = base;
 
-	UBYTE *registers = DT_GetBaseAddressVirtual(DeviceTreeBase, node, MIP_REG_ENTRY_REGISTERS);
+	APTR registers;
 
-	if (registers == NULL || !mip_find_address(DeviceTreeBase, node, mip) ||
-		!mip_find_parent(DeviceTreeBase, root, node, mip))
+	if (DT_GetRegAddress(node, MIP_REG_ENTRY_REGISTERS, &registers, NULL) != DTERR_OK ||
+		!mip_find_address(DeviceTreeBase, node, mip) || !mip_find_parent(DeviceTreeBase, node, mip))
 	{
 		Kprintf("[mip] %s: the tree does not lead to the registers, the address or where the messages end\n",
 				DT_GetKeyName(node));
@@ -631,14 +624,12 @@ void mip_register_all(struct MipBase *base)
 {
 	struct ExecBase *SysBase = base->sysBase;
 	APTR DeviceTreeBase = OpenResource((CONST_STRPTR) "devicetree.resource");
-	APTR root = DeviceTreeBase != NULL ? DT_OpenKey((CONST_STRPTR) "/") : NULL;
 
-	if (root == NULL)
+	if (DeviceTreeBase == NULL || ((const struct Library *)DeviceTreeBase)->lib_Version < DEVICETREE_CALLS_VERSION)
 		return;
 
 	APTR node = NULL;
-	while ((node = DT_FindCompatible(DeviceTreeBase, node, (CONST_STRPTR)compatibleName, DT_STATUS_OKAY)) != NULL)
+	while ((node = DT_FindKeyByCompatible(node, (CONST_STRPTR)compatibleName)) != NULL)
 		if (!mip_is_registered(base, node))
-			mip_register(base, DeviceTreeBase, root, node);
-	DT_CloseKey(root);
+			mip_register(base, DeviceTreeBase, node);
 }

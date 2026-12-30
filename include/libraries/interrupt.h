@@ -8,7 +8,7 @@
 **	lines of the interrupt controllers of a board, whichever controllers it has. See
 **	Autodocs/interrupt.doc.
 **
-**	A driver asks devicetree.resource (or emu68-common's DT_ResolveInterrupt()) for an
+**	A driver asks devicetree.resource (or emu68-common's CDT_GetInterrupt()) for an
 **	interrupt of its node, which gives a controller's node and a specifier. Then:
 **
 **	    struct InterruptRoute route;

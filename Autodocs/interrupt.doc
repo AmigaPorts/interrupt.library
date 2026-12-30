@@ -32,7 +32,7 @@ interrupt.library/SetInterruptAttrsA
    A DRIVER
 	asks the device tree for an interrupt of its device, which gives
 	the node of a controller and an "interrupt specifier", some cells
-	that only this controller can read (DT_ResolveInterrupt() of
+	that only this controller can read (CDT_GetInterrupt() of
 	emu68-common, or struct DTInterrupt of devicetree.resource V2).
 	It passes both on:
 

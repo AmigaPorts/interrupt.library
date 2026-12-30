@@ -15,6 +15,8 @@
 #include <devtree.h>
 #include <iomem.h>
 
+#include <resources/devicetree.h>
+
 #ifdef __INTELLISENSE__
 #include <clib/interrupt_protos.h>
 #else
@@ -24,10 +26,16 @@
 static const char controllerName[] = "ARM GIC-400";
 static const char dispatcherName[] = "ARM GIC-400 dispatcher";
 static const char compatibleName[] = "arm,gic-400"; /* what the GIC's node says in the device tree */
+static const char timerName[] = "brcm,bcm2835-system-timer";
 
 /* The entries of the node's "reg" */
 #define GIC_REG_DISTRIBUTOR 0u
 #define GIC_REG_CPU_INTERFACE 1u
+
+/* The Pi's system timer counts in us. This is the low word of its counter */
+#define SYSTEM_TIMER_CLO 0x04u
+
+#define DEVICETREE_CALLS_VERSION 2 /* devicetree.resource has the calls used here from this version on */
 
 #define DISPATCHER_PRIORITY 100 /* on INTB_EXTER, ahead of the CIA's */
 #define CPU_68K 0x01u			/* GICD_ITARGETSR: the first CPU, where the 68k runs */
@@ -48,12 +56,12 @@ static const char compatibleName[] = "arm,gic-400"; /* what the GIC's node says 
 #define DT_IRQ_TRIGGER_MASK 0x0Fu
 
 /**
- * gic_find() - Find the GIC's registers in the device tree.
- * @gicBase: module base; receives the node and the two addresses.
+ * gic_find() - Find the GIC's registers and the system timer in the device tree.
+ * @gicBase: module base; receives the node, the two addresses and that of the timer's counter.
  *
  * The GIC is the node that says "arm,gic-400" and that a driver may use, as Linux finds it
  * and as interrupt.library finds this module for it. A tree is taken to have one. Its "reg"
- * lists the distributor first, then the CPU interface.
+ * lists the distributor first, then the CPU interface. Without a timer the GIC works, unguarded.
  *
  * Return: INTERR_OK, or INTERR_DEVTREE when the tree has no GIC-400 the 68k reaches.
  */
@@ -62,18 +70,25 @@ static LONG gic_find(struct GicBase *gicBase)
 	struct ExecBase *SysBase = gicBase->sysBase;
 	APTR DeviceTreeBase = OpenResource((CONST_STRPTR) "devicetree.resource");
 
-	if (DeviceTreeBase == NULL)
+	if (DeviceTreeBase == NULL || ((const struct Library *)DeviceTreeBase)->lib_Version < DEVICETREE_CALLS_VERSION)
 		return INTERR_DEVTREE;
 
-	APTR key = DT_FindCompatible(DeviceTreeBase, NULL, (CONST_STRPTR)compatibleName, DT_STATUS_OKAY);
-	if (key == NULL)
+	APTR key = DT_FindKeyByCompatible(NULL, (CONST_STRPTR)compatibleName);
+	APTR distributor, cpuInterface, timer;
+
+	if (DT_GetRegAddress(key, GIC_REG_DISTRIBUTOR, &distributor, NULL) != DTERR_OK ||
+		DT_GetRegAddress(key, GIC_REG_CPU_INTERFACE, &cpuInterface, NULL) != DTERR_OK)
 		return INTERR_DEVTREE;
 
 	gicBase->controller.ic_Key = key;
-	gicBase->distributor = DT_GetBaseAddressVirtual(DeviceTreeBase, key, GIC_REG_DISTRIBUTOR);
-	gicBase->cpuInterface = DT_GetBaseAddressVirtual(DeviceTreeBase, key, GIC_REG_CPU_INTERFACE);
-	gicBase->haveClock = DT_GetClock(DeviceTreeBase, &gicBase->clock);
-	return gicBase->distributor != NULL && gicBase->cpuInterface != NULL ? INTERR_OK : INTERR_DEVTREE;
+	gicBase->distributor = distributor;
+	gicBase->cpuInterface = cpuInterface;
+
+	APTR timerKey = DT_FindKeyByCompatible(NULL, (CONST_STRPTR)timerName);
+
+	if (DT_GetRegAddress(timerKey, 0, &timer, NULL) == DTERR_OK)
+		gicBase->time = (const volatile __le32 *)((UBYTE *)timer + SYSTEM_TIMER_CLO);
+	return INTERR_OK;
 }
 
 /**
@@ -197,7 +212,7 @@ static LONG gic_decode(struct InterruptController *controller asm("a0"), CONST U
  */
 static UBYTE gic_guard_bits(const struct GicBase *gicBase, ULONG flags)
 {
-	return gicBase->haveClock && (flags & INTF_UNCHECKED) == 0 ? GIC_GUARD_ON : 0;
+	return gicBase->time != NULL && (flags & INTF_UNCHECKED) == 0 ? GIC_GUARD_ON : 0;
 }
 
 /**

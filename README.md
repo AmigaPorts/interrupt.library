@@ -97,9 +97,9 @@ the attributes and what a controller's module implements.
 | -78, -84 | `AddInterruptController()`, `RemInterruptController()` | for a controller's module |
 | -90, -96 | `AllocInterruptMessages()`, `FreeInterruptMessages()` | message interrupts (MSI, MSI-X), for the driver of a bus |
 
-Open the library with version 2. Version 1 of a library of this name is the PC's (AmigaPorts),
-which has other calls at these offsets; its authors move to this one. Version 2.0, which only
-test builds of Emu68 carried, had the calls from -198: a driver built for this one does not run on it.
+Open the library with version 2. Version 1 of a library of this name is the PC's (AmigaPorts), which
+has other calls at these offsets; its authors move to this one. Version 2.0, which only test builds
+of Emu68 carried, had the calls from -198: a driver built for this one does not run on it.
 
 **Message interrupts.** A device raises one by writing a value to an address. A controller that
 takes such writes has two more functions, and `AllocInterruptMessages()` hands a request to the
@@ -134,6 +134,39 @@ whose first has its low bits clear; as the MIP's values start at the tree's `brc
 own and may have its own calls, as `gic-400.intc` has the 21 of `gic400.library`. The start of
 [`gic/gic_legacy.c`](gic/gic_legacy.c) lists where these differ from `gic400.library` 1.x.
 
+## Why it is built this way
+
+**A board has more than one controller,** and the libraries before this one each serve one:
+
+| Library | Platform | From the tree to its number |
+|---|---|---|
+| `gic400.library` | Pi 4, CM4, Pi 5 | the caller's work |
+| `arm-intc.library` 0.3 (flype44) | Pi 3, Zero 2 | `AIC_GetInterrupt()`, for the `interrupts` property alone |
+| `interrupt.library` 1 (AmigaPorts) | PC | `ResolveInterrupt()` |
+
+| Board | Controllers in its tree |
+|---|---|
+| Pi 3 | the ARM control block, on the cores' local controller; the GPIO controller |
+| Pi 4, CM4 | the GIC; on it the GPIO controller and one that collects the HDMI interrupts |
+| Pi 5, CM5 | the GIC; on it the RP1 with 64 lines, and on that the RP1's GPIO; seven that collect the lines of the display, HDMI, I2C, the SoC's GPIO controller and others |
+| PC | one or more I/O APICs |
+
+- **Modules** keep the library free of hardware: a CM4 never starts the RP1's, and a machine without
+  a module gets an error of its own (`INTERR_NO_CONTROLLER`) that a driver can tell from a broken
+  tree.
+- **Numbers from 1024 up are given at run time,** so a driver must not keep or print them as if they
+  meant something. The GIC's are the ones drivers know from `gic400.library`.
+- **A call of the library is one every controller could answer.** The rest belongs to a module.
+- **`pcie.library` chooses once for a bridge** who takes its messages: the controller the tree
+  names, if this library opens, the controller hands out a message and the bridge has a window over
+  that message's address. Otherwise the bridge's own slots.
+
+**In Emu68's ROM** all five binaries have the resident priority 126, that of `gic400.library` 1.x,
+and stand before the SD drivers in Emu68's list. Emu68 starts its modules by priority, and its SD
+driver (priority 20) opens `gic400.library` while it starts: with a forwarder at priority 0 it got
+no interrupt, and the card answered only after seconds. The order among the five does not matter. A
+second copy in a Kickstart is of no use.
+
 ## Building and testing
 
 From the root of the driver stack, with its container wrapper:
@@ -144,7 +177,8 @@ components/emu68-interrupt-library/tests/run.sh host
 ```
 
 The tests link the five modules into one program and run it under vamos, over real device trees and
-registers of RAM; [`tests/README.md`](tests/README.md) says what they cover and what they cannot show.
+registers of RAM; [`tests/README.md`](tests/README.md) says what they cover and what they cannot
+show.
 
 ## What is tested and what is missing
 

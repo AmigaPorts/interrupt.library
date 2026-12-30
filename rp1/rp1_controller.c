@@ -20,9 +20,12 @@
 
 #include "rp1.h"
 
+#include <bits.h>
 #include <debug.h>
 #include <devtree.h>
 #include <iomem.h>
+
+#include <resources/devicetree.h>
 
 #ifdef __INTELLISENSE__
 #include <clib/interrupt_protos.h>
@@ -43,6 +46,8 @@ static const char controllerName[] = "RP1";
 #define DT_IRQ_LEVEL_HIGH 4u
 #define DT_IRQ_LEVEL_LOW 8u
 #define DT_IRQ_TRIGGER_MASK 0x0Fu
+
+#define DEVICETREE_CALLS_VERSION 2 /* devicetree.resource has the calls used here from this version on */
 
 #define GIC_CELLS 3u	   /* a GIC's specifier is <type number flags>... */
 #define GIC_CELL_NUMBER 1u /* ...so its second cell counts the lines; elsewhere the first does */
@@ -377,20 +382,24 @@ static const struct InterruptControllerOps rp1Ops = {
 static UBYTE *rp1_find_registers(APTR DeviceTreeBase, APTR node)
 {
 	APTR ranges = DT_FindProperty(node, (CONST_STRPTR) "ranges");
-	ULONG addressCells = DT_GetPropertyValueULONG(DeviceTreeBase, node, "#address-cells", 0);
+	ULONG addressCells = DT_GetPropULONG(node, (CONST_STRPTR) "#address-cells", 0);
 
 	if (ranges == NULL || addressCells == 0 || DT_GetPropLen(ranges) < addressCells * CELL_BYTES)
 		return NULL;
 
-	u64 peripheralsAddress = DT_GetNumber((const __be32 *)DT_GetPropValue(ranges), addressCells);
+	u64 peripheralsAddress = CDT_ReadCells((const __be32 *)DT_GetPropValue(ranges), addressCells);
 
-	return DT_GetBusAddressVirtual(DeviceTreeBase, node, peripheralsAddress + RP1_INTC_BLOCK, RP1_INTC_BYTES);
+	u64 block = peripheralsAddress + RP1_INTC_BLOCK;
+	APTR registers;
+
+	if (DT_GetBusAddress(node, u64_hi32(block), u64_lo32(block), RP1_INTC_BYTES, &registers) != DTERR_OK)
+		return NULL;
+	return registers;
 }
 
 /**
  * rp1_find_parent() - Read where an RP1's messages end.
  * @DeviceTreeBase: devicetree.resource.
- * @root: the tree's root.
  * @node: the RP1's node.
  * @rp1: receives the parent controller, the specifier of message 0 there, and which messages
  *       the SoC's block takes.
@@ -410,47 +419,40 @@ static UBYTE *rp1_find_registers(APTR DeviceTreeBase, APTR node)
  *
  * Return: FALSE when the tree does not say.
  */
-static BOOL rp1_find_parent(APTR DeviceTreeBase, APTR root, APTR node, struct Rp1Controller *rp1)
+static BOOL rp1_find_parent(APTR DeviceTreeBase, APTR node, struct Rp1Controller *rp1)
 {
 	/* From the RP1 up to its root port, and from there to the block that takes the messages */
-	APTR rootPort = DT_GetParent(node);
-	ULONG msiParent = DT_GetPropertyValueULONG(DeviceTreeBase, rootPort, "msi-parent", 0);
-	APTR msiBlock = DT_FindByPHandle(DeviceTreeBase, root, msiParent);
-	APTR msiRanges = msiBlock != NULL ? DT_FindProperty(msiBlock, (CONST_STRPTR) "msi-ranges") : NULL;
-
-	/* The controller and the count are there in any case; how long the specifier between them
-	 * is, only the controller's node tells */
-	if (msiRanges == NULL || DT_GetPropLen(msiRanges) < 2 * CELL_BYTES)
+	struct DTReference msiBlock;
+	if (DT_GetReference(DT_GetParent(node), (CONST_STRPTR) "msi-parent", NULL, 0, &msiBlock) != DTERR_OK)
 		return FALSE;
 
-	/* The property may have several ranges. Only the first is used */
-	const ULONG *firstRange = (const ULONG *)DT_GetPropValue(msiRanges);
-
-	/* The interrupt parent: the controller the messages end at, on a Pi 5 the GIC. Not the
-	 * parent of a node in the tree, as the root port is the RP1's */
-	APTR parentNode = DT_FindByPHandle(DeviceTreeBase, root, firstRange[0]);
-	ULONG cellCount = DT_GetPropertyValueULONG(DeviceTreeBase, parentNode, "#interrupt-cells", 0);
-
-	/* Now the length is known: the controller, cellCount cells of specifier, the count */
-	if (parentNode == NULL || cellCount == 0 || cellCount > RP1_PARENT_CELLS_MAX ||
-		DT_GetPropLen(msiRanges) < (cellCount + 2) * CELL_BYTES)
+	/* The property may have several ranges. Only the first is used. It names the controller the messages
+	 * end at, on a Pi 5 the GIC, and the specifier of message 0 there */
+	struct DTReference parent;
+	APTR msiRanges = DT_FindProperty(msiBlock.key, (CONST_STRPTR) "msi-ranges");
+	if (DT_GetReference(msiBlock.key, (CONST_STRPTR) "msi-ranges", (CONST_STRPTR) "#interrupt-cells", 0, &parent) !=
+			DTERR_OK ||
+		parent.cells == 0 || parent.cells > RP1_PARENT_CELLS_MAX)
 		return FALSE;
 
-	rp1->parentKey = parentNode;
-	rp1->parentCellCount = cellCount;
+	/* The controller, the specifier, and one cell more: the count */
+	if (DT_GetPropLen(msiRanges) < (parent.cells + 2) * CELL_BYTES)
+		return FALSE;
+
+	rp1->parentKey = parent.key;
+	rp1->parentCellCount = parent.cells;
 
 	/* The cell to add a message's number to, for the specifier of that message */
-	rp1->parentLineCell = cellCount == GIC_CELLS ? GIC_CELL_NUMBER : 0;
+	rp1->parentLineCell = parent.cells == GIC_CELLS ? GIC_CELL_NUMBER : 0;
 
-	/* The specifier starts at firstRange[1], as firstRange[0] is the reference to the controller */
-	for (ULONG cell = 0; cell < cellCount; cell++)
-		rp1->parentSpecifier[cell] = firstRange[1 + cell];
+	for (ULONG cell = 0; cell < parent.cells; cell++)
+		rp1->parentSpecifier[cell] = parent.args[cell];
 
 	/* The count is the cell behind the specifier.
 	 * The block takes messages firstMessage to firstMessage + messageCount - 1. A line outside
 	 * them has no interrupt: rp1_parent_number() refuses it */
-	rp1->messageCount = firstRange[1 + cellCount];
-	rp1->firstMessage = DT_GetPropertyValueULONG(DeviceTreeBase, msiBlock, "brcm,msi-offset", 0);
+	rp1->messageCount = parent.args[parent.cells];
+	rp1->firstMessage = DT_GetPropULONG(msiBlock.key, (CONST_STRPTR) "brcm,msi-offset", 0);
 	return TRUE;
 }
 
@@ -458,10 +460,9 @@ static BOOL rp1_find_parent(APTR DeviceTreeBase, APTR root, APTR node, struct Rp
  * rp1_register() - Register one RP1.
  * @base: module base.
  * @DeviceTreeBase: devicetree.resource.
- * @root: the tree's root.
  * @node: the RP1's node.
  */
-static void rp1_register(struct Rp1Base *base, APTR DeviceTreeBase, APTR root, APTR node)
+static void rp1_register(struct Rp1Base *base, APTR DeviceTreeBase, APTR node)
 {
 	struct ExecBase *SysBase = base->sysBase;
 	struct Library *InterruptBase = base->interruptBase;
@@ -472,7 +473,7 @@ static void rp1_register(struct Rp1Base *base, APTR DeviceTreeBase, APTR root, A
 
 	rp1->base = base;
 	rp1->registers = rp1_find_registers(DeviceTreeBase, node);
-	if (rp1->registers == NULL || !rp1_find_parent(DeviceTreeBase, root, node, rp1))
+	if (rp1->registers == NULL || !rp1_find_parent(DeviceTreeBase, node, rp1))
 	{
 		Kprintf("[rp1] the tree does not lead to the interrupt block, or to where its messages end\n");
 		FreeMem(rp1, sizeof(*rp1));
@@ -544,19 +545,17 @@ void rp1_register_all(struct Rp1Base *base)
 {
 	struct ExecBase *SysBase = base->sysBase;
 	APTR DeviceTreeBase = OpenResource((CONST_STRPTR) "devicetree.resource");
-	APTR root = DeviceTreeBase != NULL ? DT_OpenKey((CONST_STRPTR) "/") : NULL;
 
-	if (root == NULL)
+	if (DeviceTreeBase == NULL || ((const struct Library *)DeviceTreeBase)->lib_Version < DEVICETREE_CALLS_VERSION)
 		return;
 
 	APTR gpio = NULL;
-	while ((gpio = DT_FindCompatible(DeviceTreeBase, gpio, (CONST_STRPTR) "raspberrypi,rp1-gpio", DT_STATUS_ANY)) != NULL)
+	while ((gpio = DT_FindKeyByCompatible(gpio, (CONST_STRPTR) "raspberrypi,rp1-gpio")) != NULL)
 	{
 		APTR node = DT_GetParent(gpio);
 
 		if (node != NULL && DT_FindProperty(node, (CONST_STRPTR) "interrupt-controller") != NULL &&
-			DT_IsAvailable(DeviceTreeBase, node) && !rp1_is_registered(base, node))
-			rp1_register(base, DeviceTreeBase, root, node);
+			DT_IsAvailable(node) && !rp1_is_registered(base, node))
+			rp1_register(base, DeviceTreeBase, node);
 	}
-	DT_CloseKey(root);
 }

@@ -152,7 +152,7 @@ _Static_assert(GIC_GUARD_ON == 1u << 0, "the dispatcher tests bit 0");
 __attribute__((used)) void gic_unclaimed(struct GicBase *gicBase asm("a0"), ULONG line asm("d0"))
 {
 	struct GicStorm *storm = &gicBase->storms[line];
-	u32 now = get_time(&gicBase->clock);
+	u32 now = le32(*gicBase->time);
 
 	if (storm->count == 0 || now - storm->start > INT_STORM_WINDOW_US)
 	{
