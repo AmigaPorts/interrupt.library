@@ -223,7 +223,9 @@ target_link_libraries(my_driver PRIVATE interrupt)
 Both builds install `Developer/sfd/interrupt.sfd`. On 68k the same target also
 generates `Developer/FD/interrupt_lib.fd`.
 
-For AmigaOS 4, use [sfdc 1.15](https://github.com/AmigaPorts/sfdc/tree/08c2934459fc6dec6fc6db43f93c5b648f0797e5).
+For AmigaOS 4, use [sfdc with named interface support](https://github.com/AmigaPorts/sfdc/tree/f81a6a728cae1e18a382a19785303bbe7b1cab00).
+In C++ this lets `InterruptIFace::CreateIFace()` request `interrupt` v2.
+Older generators request `main` v1, which has a different method table.
 With the OS4 toolchain the same target generates `interfaces/interrupt.h`,
 `inline4/interrupt.h` and `proto/interrupt.h`. The controller callbacks use the
 native PowerPC calling convention. This builds client headers only.
